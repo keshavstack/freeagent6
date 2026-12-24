@@ -19,8 +19,7 @@ consensus with a changelog entry:
 4. **Stdlib-only Python.** Zero runtime dependencies, auditable in an
    afternoon, runnable anywhere Python 3.10+ runs.
 5. **Genuine growth only.** No fake stars, downloads, reviews, or spam —
-   ever, for any program or threshold. See
-   [docs/CLAUDE_ACCESS.md](docs/CLAUDE_ACCESS.md).
+   ever. See [docs/GROWTH.md](docs/GROWTH.md).
 
 ## Roles
 

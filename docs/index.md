@@ -1,6 +1,6 @@
 # FreeAgent6
 
-**Claude-class AI coding for $0 — free for 6 months and beyond.**
+**Claude-class AI coding for $0 — free forever with local models and free tiers.**
 
 FreeAgent6 is an open-source AI coding agent and free-tier router written in
 stdlib-only Python (zero dependencies). It runs on local open models via
@@ -11,12 +11,12 @@ budget guard that defaults to $0** — paid providers are never called unless
 you explicitly raise the budget.
 
 !!! note "What this is not"
-    FreeAgent6 is not affiliated with Anthropic and does not provide free
-    Claude, bypass payment, or abuse promos. Anthropic has no free API
-    tier. For legitimate free Claude routes — including Anthropic's own
-    **Claude for Open Source** program (6 months of Claude Ultra for
-    qualifying maintainers) — see
-    [Legitimate free Claude access](CLAUDE_ACCESS.md).
+    FreeAgent6 is not affiliated with Anthropic and does not provide
+    access to Claude, bypass payment, or abuse promos. Anthropic has no
+    free API tier; the optional Anthropic route uses your own paid key
+    under a budget cap you set. FreeAgent6 exists for developers who
+    can't pay for AI coding tools: local models first, legitimate free
+    tiers second, $0 by default.
 
 ## Quickstart
 

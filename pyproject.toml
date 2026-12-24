@@ -5,7 +5,7 @@ build-backend = "setuptools.build_meta"
 [project]
 name = "freeagent6"
 version = "0.2.0"
-description = "Claude-class AI coding for $0 — free for 6 months and beyond. Open-source agent + free-tier router (Ollama, Gemini, Groq, OpenRouter) with a hard budget guard."
+description = "Claude-class AI coding for $0 — free forever with local models and free tiers. Open-source agent + free-tier router (Ollama, Gemini, Groq, OpenRouter) with a hard budget guard."
 readme = "README.md"
 license = { text = "MIT" }
 requires-python = ">=3.10"

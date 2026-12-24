@@ -15,7 +15,8 @@
 </p>
 
 <p align="center">
-  <strong>An open-source AI coding agent that is designed to cost you $0.</strong><br>
+  <strong>Claude-class AI coding for $0 — free forever with local models and free tiers.</strong><br>
+  An open-source AI coding agent that is designed to cost you $0.<br>
   It runs on local models through Ollama and on legitimate free tiers you sign up
   for yourself, falls back automatically when a provider rate-limits you, and
   enforces a hard monthly budget guard that <strong>defaults to $0</strong> — so a
@@ -32,43 +33,37 @@
   <a href="#faq">FAQ</a>
 </p>
 
-> **Honest up front:** FreeAgent6 is **not free Claude** and does not provide
-> access to Claude. Anthropic has no free API tier. This project gives you a
-> Claude-*style* coding workflow — agent loop, file edits, shell commands,
-> diffs, confirmations — powered by local and free-tier models, plus an
-> optional paid Anthropic route using **your own key** under a budget cap you
-> set. It does not bypass payment, abuse promotions, farm accounts, or use
-> anyone else's keys. See [the $0 / 6-months explainer](#what-0-and-6-months-actually-mean)
-> and [docs/CLAUDE_ACCESS.md](docs/CLAUDE_ACCESS.md).
+> **Honest up front:** FreeAgent6 does **not provide access to Claude**.
+> Anthropic has no free API tier. This project gives you a Claude-*style*
+> coding workflow — agent loop, file edits, shell commands, diffs,
+> confirmations — powered by local and free-tier models, plus an optional
+> paid Anthropic route using **your own key** under a budget cap you set.
+> It is built for developers who can't pay for AI coding tools, and it does
+> not bypass payment, abuse promotions, farm accounts, or use anyone
+> else's keys. See [what "$0" actually means](#what-0-actually-means).
 
 ---
 
-## What "$0" and "6 months" actually mean
+## What "$0" actually means
 
-Two different things, often confused. Here they are, plainly:
+Plainly: **FreeAgent6 is designed to cost you $0, long-term.** Local Ollama
+models are unlimited and offline, and they never expire. On top of that,
+the router can use legitimate free tiers (Gemini, Groq, OpenRouter `:free`
+models) that reset daily. When one provider rate-limits you, the next one
+answers. The budget guard defaults to $0, which means paid providers are
+simply never called. That combination is what makes long-term $0 coding
+realistic, as long as those providers keep offering free tiers. Free tiers
+do churn, so the router is built to adapt; see
+[docs/RESEARCH.md](docs/RESEARCH.md) for the verified December 2026 numbers
+and the honest maths.
 
-**$0 — how FreeAgent6 itself runs.** Local Ollama models are unlimited and
-offline, and they never expire. On top of that, the router can use legitimate
-free tiers (Gemini, Groq, OpenRouter `:free` models) that reset daily. When
-one provider rate-limits you, the next one answers. The budget guard defaults
-to $0, which means paid providers are simply never called. That combination
-is what makes six months — and longer — of $0 coding realistic, as long as
-those providers keep offering free tiers. Free tiers do churn, so the router
-is built to adapt; see [docs/RESEARCH.md](docs/RESEARCH.md) for the verified
-December 2026 numbers and the honest maths.
-
-**6 months — Anthropic's "Claude for Open Source" program.** Anthropic runs a
-program that grants **6 months of Claude Ultra free** to maintainers and
-contributors of open-source projects that meet published thresholds — for
-example, **500+ dependent repositories** or **200k+ monthly downloads**.
-Those are high bars, and this project is nowhere near them yet. The "6" in
-FreeAgent6 is the goal: build something genuinely useful, grow real usage,
-and one day qualify the legitimate way. There are no shortcuts in this repo —
-no fake stars, downloads, accounts, or engagement, ever. The growth plan is
-written down in [docs/GROWTH.md](docs/GROWTH.md), including what *not* to do.
-
-Until (and unless) that day comes, FreeAgent6 itself keeps you coding at $0,
-so you are never blocked waiting on a grant.
+FreeAgent6 is built for developers who can't pay for AI coding tools —
+students, hobbyists, and anyone without a subscription budget. The goal is
+to become a genuinely useful, dependable open-source project that real
+people rely on every day: real users, real downloads, real contributors.
+There are no shortcuts in this repo — no fake stars, downloads, accounts,
+or engagement, ever. The growth plan is written down in
+[docs/GROWTH.md](docs/GROWTH.md), including what *not* to do.
 
 ## Features
 
@@ -424,31 +419,27 @@ Direction, not promises — dates move, and honest scope beats hype:
 - **Later:** MCP-style tool extensibility, headless/CI mode recipes, and
   editor integrations — only if they can be done without breaking the $0
   default or the zero-dependency rule.
-- **The long goal:** grow real usage toward Anthropic's published
-  "Claude for Open Source" thresholds (e.g. 500+ dependent repos or 200k+
-  monthly downloads) and apply legitimately. Tracked openly in
+- **The long goal:** become a dependable, widely used open-source tool —
+  growing real users, downloads, dependent projects, and contributors,
+  with sustainable maintenance. Tracked openly in
   [docs/GROWTH.md](docs/GROWTH.md); daily progress discipline is in
   [docs/DAILY_UPDATES.md](docs/DAILY_UPDATES.md).
 
 ## FAQ
 
-**Is this free Claude?**
+**Does this give me access to Claude?**
 No. Anthropic has no free API tier, and this project does not provide Claude
 access, bypass payment, or abuse promotions. It is a coding-agent workflow
 powered by local and free-tier models, with an optional budget-capped
-Anthropic route using your own key. Legitimate ways to get Claude free —
-including Anthropic's own programs — are catalogued in
-[docs/CLAUDE_ACCESS.md](docs/CLAUDE_ACCESS.md).
+Anthropic route using your own key.
 
 **Then what does "6" mean?**
-Anthropic's "Claude for Open Source" program grants qualifying maintainers
-**6 months of Claude Ultra free**. The thresholds are high (for example 500+
-dependent repositories or 200k+ monthly downloads), this project does not
-meet them yet, and the name is a goal to earn — not a claim. Meanwhile the
-tool itself runs at $0 for six months and beyond via local models and free
-tiers.
+It's part of the project's name and branding — not a claim about duration,
+access, or any third-party offer. What the name promises is in the first
+word: free. The tool runs at $0 long-term via local models and legitimate
+free tiers, for developers who can't pay for AI coding tools.
 
-**Can it really run for six months at $0?**
+**Can it really stay at $0 long-term?**
 Yes, with honest caveats. Ollama never expires and is unlimited; free tiers
 reset daily but their limits and rosters change, and hosted model quality
 varies. The budget guard means the failure mode is "slower or smaller model",
@@ -503,7 +494,7 @@ project what it is:
 
 Changelog: [CHANGELOG.md](CHANGELOG.md) ·
 Research: [docs/RESEARCH.md](docs/RESEARCH.md) ·
-Legitimate free Claude routes: [docs/CLAUDE_ACCESS.md](docs/CLAUDE_ACCESS.md) ·
+Providers: [docs/providers.md](docs/providers.md) ·
 Growth plan: [docs/GROWTH.md](docs/GROWTH.md) ·
 Daily updates: [docs/DAILY_UPDATES.md](docs/DAILY_UPDATES.md)
 
@@ -511,17 +502,16 @@ Daily updates: [docs/DAILY_UPDATES.md](docs/DAILY_UPDATES.md)
 
 [MIT](LICENSE). Use it, fork it, ship it — keeping AI coding free for everyone
 is the point. If it saves you money, a star on
-[GitHub](https://github.com/keshavsurname98-web/freeagent6) helps other people find it, and
-genuine usage is the only path this project will ever take toward the
-"Claude for Open Source" thresholds.
+[GitHub](https://github.com/keshavsurname98-web/freeagent6) helps other people
+find it, and genuine usage by real developers is the only growth this
+project will ever pursue.
 
 ## Disclaimer
 
 FreeAgent6 is an independent open-source project. It is **not affiliated
 with, endorsed by, or sponsored by Anthropic**. "Claude" is a trademark of
-Anthropic. FreeAgent6 does not provide free Claude, bypass payment, or abuse
-promotions; references to Anthropic's programs describe Anthropic's own
-published offers, which can change — verify current terms on Anthropic's
-site. Free-tier limits quoted here were verified in December 2026 and will
+Anthropic. FreeAgent6 does not provide access to Claude, bypass payment, or
+abuse promotions. Free-tier limits quoted here were verified in December
+2026 and will
 drift; check each provider before depending on them. Cost figures shown by
 the tool are estimates, not billing records.

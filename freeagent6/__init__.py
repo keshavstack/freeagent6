@@ -1,4 +1,4 @@
-"""FreeAgent6 — Claude-class AI coding for $0, free for 6 months and beyond.
+"""Claude-class AI coding for $0 — free forever with local models and free tiers.
 
 Not affiliated with Anthropic. "Claude" is a trademark of Anthropic.
 """

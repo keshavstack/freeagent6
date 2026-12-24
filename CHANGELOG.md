@@ -7,6 +7,13 @@ breaking CLI/config changes bump the minor version and are called out here).
 
 ## [Unreleased]
 
+### Changed
+
+- Repositioned project messaging around $0 local/free-tier coding for
+  developers who can't pay for AI tools: unified tagline across README,
+  docs, package metadata, and CLI; removed the standalone access-guide
+  page and folded its legitimate-routes content into the provider docs.
+
 ## [0.2.0] — 2026-12-24
 
 Professionalisation release: a fuller CLI, scriptable output, sessions and
@@ -28,7 +35,7 @@ environment variables only, still stdlib-only.
   (keys remain environment-only in every profile).
 - Documentation site (MkDocs Material): install, providers, configuration,
   security model, architecture (with diagram), FAQ, and roadmap pages,
-  alongside the existing research and Claude-access guides.
+  alongside the existing research and growth-plan guides.
 - Community files: Code of Conduct (Contributor Covenant 2.1), SUPPORT.md,
   GOVERNANCE.md, issue forms (bug / feature / provider request), and a PR
   template with a tests/changelog/secret-scan checklist.
@@ -39,10 +46,9 @@ environment variables only, still stdlib-only.
   `PUBLISH_TO_PYPI` until the project is registered on PyPI; CodeQL
   analysis; path-based PR labeler; gentle stale bot (pinned/security
   exempt); Dependabot for pip and GitHub Actions.
-- Claude for Open Source growth milestones in docs/CLAUDE_ACCESS.md:
-  PyPI release, awesome lists, 1k monthly downloads, dependent repos,
-  then apply — with stars explicitly noted as not the threshold and fake
-  engagement ruled out.
+- Growth milestones in docs/GROWTH.md: PyPI release, awesome lists,
+  monthly downloads, dependent projects, and contributors — genuine
+  usage only, fake engagement ruled out.
 
 ### Changed
 
@@ -60,8 +66,8 @@ environment variables only, still stdlib-only.
 - Confirmation-gated file/shell tools, project-root sandbox, .gitignore-aware
   context, git-diff awareness, streaming OpenAI-compatible transport.
 - Secret scanner + pre-commit hook + CI; doctor/setup/usage/demo commands.
-- Docs: researched comparison (docs/RESEARCH.md) and legitimate free Claude
-  access guide incl. Claude for Open Source 6-month program.
+- Docs: researched comparison (docs/RESEARCH.md), provider guide, and
+  legitimate growth plan (docs/GROWTH.md).
 
 [Unreleased]: https://github.com/keshavsurname98-web/freeagent6/compare/v0.2.0...HEAD
 [0.2.0]: https://github.com/keshavsurname98-web/freeagent6/releases/tag/v0.2.0

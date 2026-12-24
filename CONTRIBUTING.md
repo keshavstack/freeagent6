@@ -74,8 +74,8 @@ a re-verified provider limit. The rules that keep it honest:
   sake, no cosmetic commit farming.
 - Provider limits are re-checked against dated sources, not memory.
 - Progress toward project milestones (PyPI release, downloads, dependent
-  repos) is reported with real numbers only. See
-  [docs/CLAUDE_ACCESS.md](docs/CLAUDE_ACCESS.md).
+  projects, contributors) is reported with real numbers only. See
+  [docs/GROWTH.md](docs/GROWTH.md).
 
 Contributors are welcome to join the loop: pick a small issue, land it
 cleanly, repeat. Sustained quality contributions are exactly how

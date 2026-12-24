@@ -50,19 +50,19 @@ Sources:
 - https://continuumcode.ai/guides/free-llm-api/ (checked 30 Nov 2026)
 - https://decodethefuture.org/en/best-free-llm-apis-2026/
 
-## The honest $0 / 6-months math
+## The honest long-term $0 math
 
 - Ollama alone: $0 forever, unlimited — quality depends on your machine.
 - Plus three free tiers resetting daily: even at the most conservative
   reported caps (Groq ~100 req/day + OpenRouter 50/day + Gemini Flash-Lite
-  daily cap), that's hundreds of agent turns a day at $0, every day, for
-  6 months and beyond — as long as providers keep free tiers.
+  daily cap), that's hundreds of agent turns a day at $0, every day,
+  long-term — as long as providers keep free tiers.
 - The router falls back automatically on 429s, tracks daily quota use, and
   the budget guard (default $0) makes accidental spend impossible: paid
   providers are simply never called.
-- What this is **not**: free Claude. Anthropic has no free API tier and this
-  project does not bypass payment, abuse promos, or use anyone else's keys.
-  For legitimate free Claude routes, see CLAUDE_ACCESS.md.
+- What this is **not**: access to Claude. Anthropic has no free API tier
+  and this project does not bypass payment, abuse promos, or use anyone
+  else's keys. It is built for developers who can't pay for AI tools.
 
 ## v0.2.0 update (24 Dec 2026)
 
@@ -72,8 +72,8 @@ summarised for users in [providers.md](providers.md) (same Dec-2026
 verification, GitHub Models still excluded as retired 2026-07-30), the
 confirmation-gate/sandbox patterns borrowed from Cline/Aider are documented
 in [security.md](security.md) and [architecture.md](architecture.md), and
-the Claude for Open Source path gained explicit growth milestones in
-[CLAUDE_ACCESS.md](CLAUDE_ACCESS.md) — dependent repos and monthly
-downloads, not stars. Free-tier numbers must be re-verified with dated
+the growth plan in [GROWTH.md](GROWTH.md) tracks real adoption —
+downloads, dependent projects, and contributors, not vanity metrics.
+Free-tier numbers must be re-verified with dated
 sources before each release that touches provider presets; when a number
 changes, update this file and providers.md together.

@@ -1,13 +1,11 @@
 # Growth plan — legitimate only
 
-FreeAgent6 has a long-term goal: one day qualify for Anthropic's
-**"Claude for Open Source"** program, which grants **6 months of Claude Ultra
-free** to maintainers of projects meeting published thresholds — for example
-**500+ dependent repositories** or **200k+ monthly downloads** (verify the
-current criteria on Anthropic's site before relying on any number; programs
-change). Those thresholds measure *real dependence by real people*. This
-document is the plan to earn that, and the lines that will never be crossed
-to fake it.
+FreeAgent6 has a long-term goal: become a dependable, widely used
+open-source tool that real developers rely on every day — especially
+developers who can't pay for AI coding tools. Success means real users,
+real downloads, dependent projects that chose this tool, and a healthy
+contributor community with sustainable maintenance. This document is the
+plan to earn that, and the lines that will never be crossed to fake it.
 
 > **The rule:** every star, download, dependent repo, and contributor must be
 > a real person who chose this project because it helped them. No fake
@@ -38,8 +36,8 @@ with a hard budget guard that defaults to zero.*
 - Anyone who needs frontier-model quality on every turn — free and local
   models are smaller, and we say that plainly.
 - Teams needing a hosted gateway, SSO, or support contracts.
-- Anyone looking for free Claude. That is not what this is, and pretending
-  otherwise would destroy trust (and violate Anthropic's terms).
+- Anyone looking for access to a specific paid model at no cost. That is
+  not what this is, and pretending otherwise would destroy trust.
 
 **Differentiators (the only claims we make)**
 
@@ -62,9 +60,9 @@ they fit better is good for users and, long-term, for credibility.
 **Message discipline**
 
 - Always: "$0 via local Ollama + legitimate free tiers."
-- Never: "free Claude", "Claude for free", "unlimited Claude", or anything
-  implying Anthropic affiliation or endorsement. "Claude" is Anthropic's
-  trademark; the disclaimer stays in the README.
+- Never imply Anthropic affiliation or endorsement, or that this tool
+  provides access to Claude. "Claude" is Anthropic's trademark; the
+  disclaimer stays in the README.
 - Always date free-tier numbers ("verified Dec 2026") and link sources.
 - Always label mock/demo output as mock/offline.
 
@@ -122,7 +120,8 @@ no copy-paste blasts.
   (no hype words, no "revolutionary").
 - Link the GitHub repo (or a page where people can try it immediately).
 - First comment from the maintainer: what it does, how the $0 routing works,
-  what it does *not* do (not free Claude, smaller models), and what feedback
+  what it does *not* do (no access to paid models, smaller models), and
+  what feedback
   you want.
 - Follow HN guidelines: no vote solicitation anywhere (including "support us
   on HN" posts elsewhere), no voting rings, be present in the thread, answer
@@ -263,8 +262,8 @@ notes. The point is trend and honesty, not vanity.
 | GitHub stars | Repo | Discovery signal; weak proxy for real use |
 | Forks | Repo | People building on it, not just bookmarking |
 | Unique cloners / views | GitHub traffic (14-day window — record weekly or lose it) | Actual evaluation interest |
-| PyPI downloads (monthly) | PyPI stats (e.g. pypistats) | **Threshold metric** (200k+/month example) |
-| Dependent repositories | GitHub dependency graph | **Threshold metric** (500+ example) |
+| PyPI downloads (monthly) | PyPI stats (e.g. pypistats) | Core adoption metric |
+| Dependent projects | GitHub dependency graph | Core adoption metric |
 | Contributors (total / active 90d) | Repo insights | Community health |
 | Issues opened / closed, median first-response time | Repo | Support quality; aim < 48h first response |
 | PRs merged from non-maintainers | Repo | External investment |
@@ -276,32 +275,34 @@ Notes on integrity:
 - PyPI download counts include mirrors and CI; report them as PyPI reports
   them, note the caveat, and never inflate them (no download scripts, no
   CI loops pulling the package, no dependency stuffing into other projects).
-- Dependent repos must be genuine projects that chose the dependency.
-  Creating shell repos that depend on FreeAgent6 to pad the count is fraud
-  against the program's intent and is prohibited here.
+- Dependent projects must be genuine projects that chose the dependency.
+  Creating shell repos that depend on FreeAgent6 to pad the count is
+  prohibited here.
 - Stars from real users who found the project useful: welcome. Stars from
   exchanges, bots, purchased services, or "star for star" schemes:
   prohibited, and they would be visible to any reviewer anyway.
 
-### Distance to the Claude for Open Source thresholds
+### Growth milestones
 
-| Threshold (example, verify current terms) | Target | Current | Gap |
-|---|---|---|---|
-| Dependent repositories | 500+ | _record weekly_ | _compute_ |
-| Monthly downloads | 200k+ | _record weekly_ | _compute_ |
+| Milestone | Current | Notes |
+|---|---|---|
+| Monthly downloads | _record weekly_ | PyPI stats, with mirror/CI caveat |
+| Dependent projects | _record weekly_ | GitHub dependency graph |
+| External contributors | _record weekly_ | Unique, merged PRs |
+| Stars | _record weekly_ | Discovery signal only |
 
-Be realistic in public and in private: from a standing start, these are
-multi-quarter (or longer) goals that require the tool to become genuinely
-depended upon — e.g. other tools embedding the router, tutorials standardising
-on it, distributions packaging it. The daily/weekly discipline in
-[DAILY_UPDATES.md](DAILY_UPDATES.md) is how the gap closes: ship real
+Be realistic in public and in private: from a standing start, becoming
+widely depended upon is a multi-quarter (or longer) goal — e.g. other
+tools embedding the router, tutorials standardising on it, distributions
+packaging it. The daily/weekly discipline in
+[DAILY_UPDATES.md](DAILY_UPDATES.md) is how we get there: ship real
 improvements, answer users fast, publish useful content, repeat.
 
 Intermediate milestones worth celebrating (and reporting honestly):
 first external contributor → 100 stars → 1,000 monthly downloads →
-first dependent repo that is not ours → 10 dependent repos → first
+first dependent project that is not ours → 10 dependent projects → first
 awesome-list inclusion → first conference/meetup talk → 10k monthly
-downloads → 100 dependent repos → threshold range.
+downloads → 100 dependent projects → a genuinely depended-upon tool.
 
 ---
 
@@ -316,7 +317,7 @@ downloads → 100 dependent repos → threshold range.
   update RESEARCH.md with dates; review positioning against competitor
   releases; prune stale docs; check awesome-list entries for accuracy.
 - **Quarterly:** honest public progress post — metrics, what shipped, what
-  failed, what's next, distance to thresholds. Transparency is itself a
+  failed, what's next. Transparency is itself a
   growth asset for a project whose pitch is honesty.
 
 ## What NOT to do
@@ -334,39 +335,36 @@ These are prohibited, permanently, regardless of how slow growth feels:
 - ❌ Promo abuse or terms-of-service bypasses in the product itself:
   account farming, leaked/shared keys, scraping free tiers beyond their
   terms, or anything that makes "$0" mean "someone else pays".
-- ❌ Misleading claims: "free Claude", implied Anthropic affiliation,
-  undated free-tier numbers, staged demos, cherry-picked benchmarks.
+- ❌ Misleading claims: implied Anthropic affiliation, undated free-tier
+  numbers, staged demos, cherry-picked benchmarks.
 - ❌ Astroturfing: undisclosed maintainer posts posing as users, fake
   testimonials, or reviews written by the project.
-- ❌ Applying to "Claude for Open Source" (or any program) before genuinely
-  meeting its criteria, or misrepresenting metrics in an application.
+- ❌ Misrepresenting metrics anywhere — to users, directories, or
+  communities — or claiming adoption that has not happened.
 
 Why so strict? Because the entire value of the goal — and of this project's
-reputation — is that it was earned. Anthropic can see dependency graphs and
-download patterns; communities can smell astroturf; and a project caught
-faking growth loses the trust that makes developers depend on it in the
-first place. Genuine growth only.
+reputation — is that it was earned. Dependency graphs and download patterns
+are public; communities can smell astroturf; and a project caught faking
+growth loses the trust that makes developers depend on it in the first
+place. Genuine growth only.
 
 ---
 
-## Application readiness checklist
+## Sustainability readiness checklist
 
-Do not apply until every box is honestly ticked:
+The project is sustainably healthy when every box is honestly ticked:
 
-- [ ] Current "Claude for Open Source" criteria re-read on Anthropic's site
-      (thresholds, eligibility, what counts as a dependent repo/download).
-- [ ] At least one published threshold met with genuine usage, sustained
-      (not a one-week spike): e.g. 500+ dependent repositories **or**
-      200k+ monthly downloads, per current terms.
+- [ ] Genuine, sustained usage: real monthly downloads and dependent
+      projects, not a one-week spike.
 - [ ] Metrics evidence assembled: dependency graph, PyPI download history,
-      release history, contributor list — all reproducible by a reviewer.
+      release history, contributor list — all reproducible by anyone.
 - [ ] Project health visible: green CI, recent releases, issues answered,
       security policy, clear licence (MIT), no unresolved critical issues.
 - [ ] README and docs accurate, dated, and free of placeholder URLs.
 - [ ] No growth tactic in this document's prohibited list has ever been
       used; if asked how the project grew, the honest answer is a good one.
-- [ ] Application written factually: what the project does, who depends on
-      it, how the grant would be used to maintain/improve it.
+- [ ] Maintenance is sustainable: more than one person can review, release,
+      and respond, so the project does not depend on a single maintainer.
 
 If the answer is "not yet", that is fine. Keep shipping. The tool already
 does the thing that matters most: it lets people code with AI for $0, today,

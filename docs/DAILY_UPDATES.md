@@ -149,8 +149,8 @@ Copy, fill in, keep it tight:
 **Issues:** <new / answered / closed; anything waiting on the maintainer>
 **Blockers:** <none, or the specific blocker>
 **Tomorrow:** <next candidate improvement from the backlog>
-**Distance to Claude for Open Source thresholds:** <dependents x/500 ·
-downloads y/200k — genuine usage only, per docs/GROWTH.md>
+**Growth metrics:** <stars · monthly downloads · contributors ·
+dependent projects — genuine usage only, per docs/GROWTH.md>
 ```
 
 ---

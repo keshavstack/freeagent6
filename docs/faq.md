@@ -1,16 +1,13 @@
 # FAQ
 
-## Is this free Claude?
+## Does this give me access to Claude?
 
 No. Anthropic has no free API tier, and FreeAgent6 is not affiliated with
-Anthropic. It provides Claude-*class* coding — an agent loop with tools,
-edits, and shell — on local and free-tier models, plus an optional
-budget-capped Anthropic route with your own paid key. For legitimate free
-Claude programs, including **Claude for Open Source** (6 months of Claude
-Ultra for qualifying maintainers), see
-[Legitimate free Claude access](CLAUDE_ACCESS.md).
+Anthropic. It provides a Claude-*style* coding workflow — an agent loop
+with tools, edits, and shell — on local and free-tier models, plus an
+optional budget-capped Anthropic route with your own paid key.
 
-## Can it really run for 6 months at $0?
+## Can it really stay at $0 long-term?
 
 Yes, with honest caveats. Ollama locally is unlimited and never expires.
 The Gemini, Groq, and OpenRouter `:free` tiers reset daily, so even at

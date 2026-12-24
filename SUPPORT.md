@@ -38,10 +38,9 @@ is not enough.
 
 ## What support cannot do
 
-- Provide API keys, accounts, or free Claude access. FreeAgent6 routes to
-  local models and free tiers you sign up for yourself; see
-  [docs/CLAUDE_ACCESS.md](docs/CLAUDE_ACCESS.md) for legitimate free Claude
-  programs.
+- Provide API keys or accounts. FreeAgent6 routes to local models and
+  free tiers you sign up for yourself; see
+  [docs/providers.md](docs/providers.md) for the verified free routes.
 - Override a provider's rate limits or terms. Free tiers churn; if a limit
   changed, a provider-request/update issue with a dated source is the fix.
 - Guarantee response times. Maintainers triage in batches; a clear,

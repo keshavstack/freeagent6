@@ -144,8 +144,8 @@ def cmd_doctor(args: argparse.Namespace) -> int:
             print(f"  {'':<11} hint: {info['hint']}")
     if ready_free:
         print(f"\n$0 runway: {ready_free} free route(s) ready. Local Ollama never "
-              "expires; free tiers reset daily, so $0 coding for 6 months and "
-              "beyond is realistic if you stay within daily caps "
+              "expires; free tiers reset daily, so long-term $0 coding is "
+              "realistic if you stay within daily caps "
               "(router falls back automatically).")
     else:
         print("\nNo free route ready yet. Run `freeagent6 setup`.")
@@ -184,7 +184,7 @@ def cmd_setup(args: argparse.Namespace) -> int:
                 break
         print()
     print("Verify with: freeagent6 doctor")
-    print("Legitimate Claude access guide: docs/CLAUDE_ACCESS.md")
+    print("Provider details and verified free-tier limits: docs/providers.md")
     return 0
 
 
@@ -322,7 +322,7 @@ def _common(p: argparse.ArgumentParser) -> None:
 def build_parser() -> argparse.ArgumentParser:
     ap = argparse.ArgumentParser(
         prog="freeagent6",
-        description="Claude-class AI coding for $0 — free for 6 months and beyond.")
+        description="Claude-class AI coding for $0 — free forever with local models and free tiers.")
     ap.add_argument("--version", action="version",
                     version=f"freeagent6 {__version__}")
     ap.add_argument("--config", default=None, help="path to freeagent6.json")

@@ -54,9 +54,8 @@ Conduct, support/governance docs; MkDocs documentation site.
 ## Explicitly not planned
 
 - Promo abuse, account farming, shared/leaked keys, or any ToS bypass.
-- Fake engagement (stars, downloads, reviews) for any program threshold —
-  growth is genuine quality only. See
-  [Claude for Open Source milestones](CLAUDE_ACCESS.md).
+- Fake engagement (stars, downloads, reviews) of any kind — growth is
+  genuine quality only. See the [growth plan](GROWTH.md).
 - A paid tier of FreeAgent6 itself, or telemetry/phone-home of any kind.
 - Dropping the $0-default budget guard or the stdlib-only rule without the
   public, principle-level process in GOVERNANCE.md.
