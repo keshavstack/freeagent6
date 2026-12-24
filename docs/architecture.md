@@ -66,6 +66,12 @@ flowchart TD
   in one place, so no code path can call a paid provider around the guard.
 - **Mock provider.** `demo` and the test suite run fully offline with no
   keys, which keeps CI honest and the first-run experience instant.
+- **Project instructions.** `AGENTS.md` (scaffolded by `freeagent6 init`)
+  is read into context alongside the file index, so conventions are
+  stated once per project instead of once per prompt.
+- **Transactions and compaction.** Multi-file edits apply atomically
+  with rollback on failure; long histories compact locally and
+  deterministically, with no extra model call (and no extra cost).
 - **Confirmation over autonomy.** The agent proposes; the user disposes.
   This mirrors what larger tools (Cline, Aider) learned about trust — see
   [Research](RESEARCH.md) for the comparison that informed these choices.

@@ -70,6 +70,27 @@ same `--session` name. `freeagent6 sessions` lists and manages saved
 sessions. Session state is local and can contain prompts/file contents, so
 do not commit it.
 
+## How do I set up a project?
+
+Run `freeagent6 init` in your project. It creates `freeagent6.json`
+(free routes, $0 budget, offline/free-cloud profiles), an `AGENTS.md`
+where you describe your stack and test command once — FreeAgent6 reads
+it into every session — and ignores local state in `.gitignore`.
+
+## My config has a typo. What happens?
+
+Config is validated strictly: unknown keys, wrong types, unknown
+providers, and negative budgets fail fast with a message naming the
+problem, instead of being silently ignored. `freeagent6 config --check`
+validates without running anything else.
+
+## Can it write my commit messages?
+
+Yes: stage your changes and run `freeagent6 commit-msg`. It uses the
+free-first router, and if no provider is available (or with
+`--offline`) a local heuristic writes a conventional-commit message
+from the diff. It only prints the message — committing stays yours.
+
 ## How can I help?
 
 Use it, report bugs with `doctor` output, improve docs, or add a legitimate

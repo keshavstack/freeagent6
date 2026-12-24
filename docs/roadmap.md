@@ -7,6 +7,16 @@ Nothing here is a promise of dates. Priorities and decision process:
 
 ## Shipped
 
+### v0.3.0 — 2026-12-24
+Project scaffolding (`init` + `AGENTS.md` project instructions),
+`commit-msg` generation with offline fallback, `ask --stream`, usage
+CSV export, `doctor --fix` with latency reporting, strict config
+validation (`config --check`), session show/delete, completion
+install, atomic multi-file edit transactions with rollback, local
+history compaction, shell-gate hardening, runnable offline examples,
+command reference and PyPI publishing docs, CI on Python 3.10–3.14,
+and a 100+ test suite.
+
 ### v0.1.0 — 2026-12-24
 Agent CLI (`ask`/`chat`), free-first router with fallback, daily quota
 tracker, hard $0-default budget guard, usage log; Ollama + Gemini/Groq/
