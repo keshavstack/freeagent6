@@ -10,8 +10,8 @@ import math
 import time
 import urllib.error
 import urllib.request
-from dataclasses import dataclass
 from collections.abc import Callable, Iterable
+from dataclasses import dataclass
 from typing import Any, Protocol
 
 from .config import Provider
@@ -282,7 +282,9 @@ class MockProvider:
 
 
 def make_client(provider: Provider) -> ChatClient:
-    cls = {"ollama": Ollama, "anthropic": Anthropic}.get(provider.kind, OpenAICompat)
+    classes: dict[str, type[Ollama | Anthropic | OpenAICompat]] = {
+        "ollama": Ollama, "anthropic": Anthropic}
+    cls = classes.get(provider.kind, OpenAICompat)
     return cls(provider)
 
 

@@ -3,10 +3,9 @@ from __future__ import annotations
 
 import difflib
 import subprocess
-from pathlib import Path
 from collections.abc import Callable
+from pathlib import Path
 from typing import Any
-
 
 # Read-only commands allowed without confirmation. Everything else asks first.
 SAFE_COMMANDS = {"ls", "pwd", "cat", "head", "tail", "wc", "grep", "rg", "find",
@@ -180,14 +179,15 @@ class Tools:
         return self.run_shell("git diff")
 
     def dispatch(self, name: str, args: dict[str, Any]) -> str:
-        fn: Callable[..., str] | None = {
+        table: dict[str, Callable[..., str]] = {
             "read_file": self.read_file, "list_files": self.list_files,
             "write_file": self.write_file, "edit_file": self.edit_file,
             "run_shell": self.run_shell, "git_diff": self.git_diff,
             "preview_write": self.preview_write,
             "preview_edit": self.preview_edit,
             "apply_edits": self.apply_edits,
-        }.get(name)
+        }
+        fn = table.get(name)
         if fn is None:
             raise ToolDenied(f"unknown tool: {name}")
         if not isinstance(args, dict):

@@ -14,8 +14,7 @@ from .completions import SHELLS, generate
 from .config import FREE_MODELS, Config
 from .project import generate_commit_message, git_diff, init_project
 from .providers import Message, MockProvider, health
-from .router import (DAILY_CAPS, AllProvidersFailed, BudgetExceeded, Router,
-                     UsageLog)
+from .router import DAILY_CAPS, AllProvidersFailed, BudgetExceeded, Router, UsageLog
 from .secrets import scan_tree
 from .sessions import SessionStore
 from .tools import Tools
@@ -465,7 +464,8 @@ def _common(p: argparse.ArgumentParser) -> None:
 def build_parser() -> argparse.ArgumentParser:
     ap = argparse.ArgumentParser(
         prog="freeagent6",
-        description="Claude-class AI coding for $0 — free forever with local models and free tiers.")
+        description="Claude-class AI coding for $0 — free forever "
+        "with local models and free tiers.")
     ap.add_argument("--version", action="version",
                     version=f"freeagent6 {__version__}")
     ap.add_argument("--config", default=None, help="path to freeagent6.json")
