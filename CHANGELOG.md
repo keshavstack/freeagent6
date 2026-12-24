@@ -7,6 +7,15 @@ breaking CLI/config changes bump the minor version and are called out here).
 
 ## [Unreleased]
 
+### Fixed
+
+- CI: ruff-clean codebase (import sorting, line length, nested-`with`,
+  exception chaining) and mypy-clean dispatch/client factories.
+- `install.sh` test no longer fails when the executable bit was stripped
+  by a GitHub web upload: the shebang and content safety checks always
+  run, and only the exec-bit assertion is skipped with a stated reason
+  (`sh install.sh` still works; `pip install` is the primary path).
+
 ## [0.3.0] — 2026-12-24
 
 Detail release: project scaffolding, stricter safety and validation,
