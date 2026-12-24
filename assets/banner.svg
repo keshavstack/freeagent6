@@ -1,62 +1,65 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1280 420" role="img" aria-labelledby="title desc">
   <title id="title">FreeAgent6</title>
-  <desc id="desc">FreeAgent6 — an AI coding agent that runs for zero dollars on local models and legitimate free tiers.</desc>
+  <desc id="desc">FreeAgent6 — Claude-class AI coding for $0. Local Ollama models and legitimate free tiers, with a hard budget guard.</desc>
   <defs>
     <linearGradient id="bg" x1="0" y1="0" x2="1280" y2="420" gradientUnits="userSpaceOnUse">
-      <stop offset="0" stop-color="#070d1a"/>
-      <stop offset="0.52" stop-color="#101a30"/>
-      <stop offset="1" stop-color="#1b1233"/>
+      <stop offset="0" stop-color="#0a0e14"/>
+      <stop offset="1" stop-color="#0d1420"/>
     </linearGradient>
     <linearGradient id="edge" x1="0" y1="0" x2="1" y2="1">
       <stop offset="0" stop-color="#22d3ee"/>
-      <stop offset="0.55" stop-color="#818cf8"/>
-      <stop offset="1" stop-color="#a78bfa"/>
+      <stop offset="1" stop-color="#818cf8"/>
     </linearGradient>
     <radialGradient id="glow" cx="0.5" cy="0.5" r="0.5">
-      <stop offset="0" stop-color="#22d3ee" stop-opacity="0.32"/>
+      <stop offset="0" stop-color="#22d3ee" stop-opacity="0.14"/>
       <stop offset="1" stop-color="#22d3ee" stop-opacity="0"/>
     </radialGradient>
-    <pattern id="dots" width="34" height="34" patternUnits="userSpaceOnUse">
-      <circle cx="2" cy="2" r="2" fill="#94a3b8" opacity="0.20"/>
+    <pattern id="grid" width="48" height="48" patternUnits="userSpaceOnUse">
+      <path d="M48 0H0v48" fill="none" stroke="#94a3b8" stroke-opacity="0.055"/>
     </pattern>
   </defs>
 
   <rect width="1280" height="420" fill="url(#bg)"/>
-  <rect width="1280" height="420" fill="url(#dots)"/>
-  <ellipse cx="1060" cy="70" rx="430" ry="250" fill="url(#glow)"/>
-  <ellipse cx="110" cy="410" rx="360" ry="210" fill="url(#glow)" opacity="0.55"/>
-  <rect x="1" y="1" width="1278" height="418" fill="none" stroke="#334155" stroke-width="2"/>
+  <rect width="1280" height="420" fill="url(#grid)"/>
+  <ellipse cx="240" cy="60" rx="520" ry="300" fill="url(#glow)"/>
+  <rect x="0.75" y="0.75" width="1278.5" height="418.5" fill="none" stroke="#1e293b" stroke-width="1.5"/>
 
-  <!-- Logo mark (same geometry as assets/logo.svg, scaled). -->
-  <g transform="translate(72 62) scale(0.578)">
+  <!-- Logo mark (same geometry as assets/logo.svg). -->
+  <g transform="translate(84 84) scale(0.148)">
     <path d="M256 36 446 146v220L256 476 66 366V146Z"
-          fill="#0b1120" fill-opacity="0.72" stroke="url(#edge)" stroke-width="26" stroke-linejoin="round"/>
-    <circle cx="256" cy="142" r="27" fill="#34d399"/>
+          fill="#0b1120" stroke="url(#edge)" stroke-width="30" stroke-linejoin="round"/>
+    <circle cx="256" cy="142" r="30" fill="#34d399"/>
     <path d="M256 188 158 372M256 188l98 184" fill="none" stroke="#f8fafc"
-          stroke-width="34" stroke-linecap="round" stroke-linejoin="round"/>
-    <circle cx="256" cy="318" r="54" fill="none" stroke="#22d3ee" stroke-width="30"/>
-    <circle cx="256" cy="318" r="13" fill="#f8fafc"/>
-    <path d="m126 238 34 30-34 30" fill="none" stroke="#34d399" stroke-width="20"
-          stroke-linecap="round" stroke-linejoin="round"/>
+          stroke-width="38" stroke-linecap="round" stroke-linejoin="round"/>
+    <circle cx="256" cy="318" r="54" fill="none" stroke="#22d3ee" stroke-width="34"/>
+    <circle cx="256" cy="318" r="14" fill="#f8fafc"/>
   </g>
 
   <g font-family="ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif">
-    <text x="430" y="158" font-size="82" font-weight="800" letter-spacing="-1.5" fill="#f8fafc">FreeAgent<tspan fill="#22d3ee">6</tspan></text>
-    <text x="434" y="214" font-size="31" font-weight="500" fill="#cbd5e1">AI coding for $0 — local models, legitimate free tiers,</text>
-    <text x="434" y="254" font-size="31" font-weight="500" fill="#cbd5e1">and a hard budget guard that defaults to zero.</text>
+    <text x="178" y="140" font-size="64" font-weight="800" letter-spacing="-1.5" fill="#f8fafc">FreeAgent<tspan fill="#22d3ee">6</tspan></text>
 
-    <g font-size="20" font-weight="650">
-      <rect x="434" y="292" width="150" height="44" rx="22" fill="#052e22" stroke="#34d399" stroke-width="1.5"/>
-      <text x="509" y="321" text-anchor="middle" fill="#6ee7b7">$0 default</text>
+    <text x="88" y="226" font-size="40" font-weight="700" letter-spacing="-0.5" fill="#e2e8f0">Claude-class AI coding for <tspan fill="#34d399">$0</tspan></text>
+    <text x="88" y="272" font-size="23" font-weight="450" fill="#94a3b8">Local Ollama models + legitimate free tiers.</text>
+    <text x="88" y="304" font-size="23" font-weight="450" fill="#94a3b8">Automatic fallback. Hard budget guard.</text>
 
-      <rect x="602" y="292" width="178" height="44" rx="22" fill="#0c2436" stroke="#22d3ee" stroke-width="1.5"/>
-      <text x="691" y="321" text-anchor="middle" fill="#67e8f9">zero dependencies</text>
+    <text x="88" y="362" font-size="17" font-weight="600" letter-spacing="2.5" fill="#64748b">ZERO DEPENDENCIES · MIT · PYTHON 3.10+</text>
+  </g>
 
-      <rect x="798" y="292" width="150" height="44" rx="22" fill="#1e1b3a" stroke="#a78bfa" stroke-width="1.5"/>
-      <text x="873" y="321" text-anchor="middle" fill="#c4b5fd">local-first</text>
+  <!-- Terminal card: show the product, not just the claim. -->
+  <g>
+    <rect x="742" y="78" width="452" height="264" rx="14" fill="#0b101c" stroke="#263449" stroke-width="1.5"/>
+    <path d="M742 92a14 14 0 0 1 14-14h424a14 14 0 0 1 14 14v30H742Z" fill="#101827"/>
+    <circle cx="772" cy="100" r="6" fill="#f87171"/>
+    <circle cx="796" cy="100" r="6" fill="#fbbf24"/>
+    <circle cx="820" cy="100" r="6" fill="#34d399"/>
+    <text x="968" y="106" text-anchor="middle" font-family="ui-monospace, 'SF Mono', Menlo, Consolas, monospace" font-size="15" fill="#64748b">freeagent6</text>
 
-      <rect x="966" y="292" width="190" height="44" rx="22" fill="#111827" stroke="#64748b" stroke-width="1.5"/>
-      <text x="1061" y="321" text-anchor="middle" fill="#e2e8f0">Python stdlib · MIT</text>
+    <g font-family="ui-monospace, 'SF Mono', Menlo, Consolas, monospace" font-size="19">
+      <text x="774" y="168" fill="#e2e8f0"><tspan fill="#34d399">$</tspan> freeagent6 ask "fix my bug"</text>
+      <text x="774" y="208" fill="#94a3b8">&gt; ollama (local) ··· ok</text>
+      <text x="774" y="242" fill="#94a3b8">&gt; fallback: gemini · groq · openrouter</text>
+      <text x="774" y="282" fill="#e2e8f0">cost <tspan fill="#34d399" font-weight="700">$0.00</tspan><tspan fill="#64748b">   budget guard: on</tspan></text>
+      <text x="774" y="316" fill="#64748b">no API key required<tspan fill="#22d3ee"> _</tspan></text>
     </g>
   </g>
 </svg>
