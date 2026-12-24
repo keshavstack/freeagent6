@@ -6,7 +6,7 @@ stdlib-only with zero runtime dependencies.
 ## From source (recommended today)
 
 ```bash
-git clone https://github.com/keshavsurname98-web/freeagent6.git
+git clone https://github.com/keshavstack/freeagent6.git
 cd freeagent6
 pip install -e .
 freeagent6 --version

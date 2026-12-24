@@ -3,7 +3,7 @@
 Honest status labels: **shipped** means in a tagged release, **in progress**
 means actively being built, **planned** means intended but not started.
 Nothing here is a promise of dates. Priorities and decision process:
-[GOVERNANCE.md](https://github.com/keshavsurname98-web/freeagent6/blob/main/GOVERNANCE.md).
+[GOVERNANCE.md](https://github.com/keshavstack/freeagent6/blob/main/GOVERNANCE.md).
 
 ## Shipped
 

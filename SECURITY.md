@@ -23,7 +23,7 @@ there are no silent security fixes.
 
 1. Use GitHub **private vulnerability reporting**: repository
    **Security tab → Report a vulnerability**
-   (https://github.com/keshavsurname98-web/freeagent6/security/advisories/new).
+   (https://github.com/keshavstack/freeagent6/security/advisories/new).
    This opens a private advisory visible only to you and the maintainers.
 2. Include: affected version, OS/Python version, provider in use, a
    minimal reproduction, and the impact you believe it has.

@@ -56,7 +56,7 @@ class VersionTests(unittest.TestCase):
         self.assertEqual(__version__, "0.2.0")
         pyproject = (ROOT / "pyproject.toml").read_text()
         self.assertIn('version = "0.2.0"', pyproject)
-        self.assertIn("https://github.com/keshavsurname98-web/freeagent6", pyproject)
+        self.assertIn("https://github.com/keshavstack/freeagent6", pyproject)
         self.assertIn("dependencies = []", pyproject)  # zero runtime deps
 
     def test_install_script_safe(self):

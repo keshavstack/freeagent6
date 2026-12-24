@@ -69,6 +69,6 @@ environment variables only, still stdlib-only.
 - Docs: researched comparison (docs/RESEARCH.md), provider guide, and
   legitimate growth plan (docs/GROWTH.md).
 
-[Unreleased]: https://github.com/keshavsurname98-web/freeagent6/compare/v0.2.0...HEAD
-[0.2.0]: https://github.com/keshavsurname98-web/freeagent6/releases/tag/v0.2.0
-[0.1.0]: https://github.com/keshavsurname98-web/freeagent6/releases/tag/v0.1.0
+[Unreleased]: https://github.com/keshavstack/freeagent6/compare/v0.2.0...HEAD
+[0.2.0]: https://github.com/keshavstack/freeagent6/releases/tag/v0.2.0
+[0.1.0]: https://github.com/keshavstack/freeagent6/releases/tag/v0.1.0

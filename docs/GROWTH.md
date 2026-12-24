@@ -72,7 +72,7 @@ they fit better is good for users and, long-term, for credibility.
 
 ### Before any public post
 
-- [ ] Replace every `keshavsurname98-web` placeholder in the README with the real GitHub
+- [ ] Replace every `keshavstack` placeholder in the README with the real GitHub
       owner; click every badge and link to confirm it resolves.
 - [ ] README renders correctly on GitHub (banner, badges, tables, Mermaid,
       architecture SVG) in both light and dark mode.

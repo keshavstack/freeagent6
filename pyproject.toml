@@ -48,10 +48,10 @@ dev = [
 ]
 
 [project.urls]
-Homepage = "https://github.com/keshavsurname98-web/freeagent6"
-Repository = "https://github.com/keshavsurname98-web/freeagent6"
-Issues = "https://github.com/keshavsurname98-web/freeagent6/issues"
-Changelog = "https://github.com/keshavsurname98-web/freeagent6/blob/main/CHANGELOG.md"
+Homepage = "https://github.com/keshavstack/freeagent6"
+Repository = "https://github.com/keshavstack/freeagent6"
+Issues = "https://github.com/keshavstack/freeagent6/issues"
+Changelog = "https://github.com/keshavstack/freeagent6/blob/main/CHANGELOG.md"
 
 [project.scripts]
 freeagent6 = "freeagent6.cli:main"

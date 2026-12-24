@@ -21,7 +21,7 @@ the path to maintainer live in [GOVERNANCE.md](GOVERNANCE.md).
 ## Dev setup
 
 ```bash
-git clone https://github.com/keshavsurname98-web/freeagent6.git
+git clone https://github.com/keshavstack/freeagent6.git
 cd freeagent6
 python -m venv .venv
 source .venv/bin/activate        # Windows: .venv\Scripts\activate

@@ -21,7 +21,7 @@ best-effort, and good reports get answered fastest.
 | Bug in FreeAgent6 | Open a bug report issue (template asks for version, OS, provider) |
 | Feature idea | Open a feature request issue |
 | New free-tier provider preset | Open a provider request issue, with source + date checked |
-| Usage question / idea / show-and-tell | GitHub Discussions: https://github.com/keshavsurname98-web/freeagent6/discussions |
+| Usage question / idea / show-and-tell | GitHub Discussions: https://github.com/keshavstack/freeagent6/discussions |
 | Security vulnerability | Private vulnerability reporting — see [SECURITY.md](SECURITY.md). Never a public issue |
 | Conduct concern | See [CODE_OF_CONDUCT.md](CODE_OF_CONDUCT.md) |
 

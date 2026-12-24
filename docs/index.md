@@ -21,7 +21,7 @@ you explicitly raise the budget.
 ## Quickstart
 
 ```bash
-git clone https://github.com/keshavsurname98-web/freeagent6.git
+git clone https://github.com/keshavstack/freeagent6.git
 cd freeagent6
 pip install -e .            # zero dependencies, stdlib only
 freeagent6 setup            # guided legitimate free signups (links only)

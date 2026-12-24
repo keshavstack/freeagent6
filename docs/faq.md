@@ -74,6 +74,6 @@ do not commit it.
 
 Use it, report bugs with `doctor` output, improve docs, or add a legitimate
 provider preset with a dated source. See
-[CONTRIBUTING.md](https://github.com/keshavsurname98-web/freeagent6/blob/main/CONTRIBUTING.md)
-and [GOVERNANCE.md](https://github.com/keshavsurname98-web/freeagent6/blob/main/GOVERNANCE.md).
+[CONTRIBUTING.md](https://github.com/keshavstack/freeagent6/blob/main/CONTRIBUTING.md)
+and [GOVERNANCE.md](https://github.com/keshavstack/freeagent6/blob/main/GOVERNANCE.md).
 Growth is genuine quality only — no fake stars, downloads, or spam, ever.

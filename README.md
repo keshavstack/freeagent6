@@ -1,15 +1,15 @@
-<!-- PUBLISHER NOTE: replace every keshavsurname98-web placeholder below with the real GitHub owner before publishing. Do not publish with keshavsurname98-web still in the URLs. -->
+<!-- PUBLISHER NOTE: replace every keshavstack placeholder below with the real GitHub owner before publishing. Do not publish with keshavstack still in the URLs. -->
 
 <p align="center">
   <img src="assets/banner.svg" alt="FreeAgent6 — AI coding for $0: local models, legitimate free tiers, and a hard budget guard that defaults to zero" width="100%">
 </p>
 
 <p align="center">
-  <a href="https://github.com/keshavsurname98-web/freeagent6/actions"><img alt="CI" src="https://img.shields.io/badge/CI-GitHub%20Actions-2088FF?logo=githubactions&logoColor=white"></a>
+  <a href="https://github.com/keshavstack/freeagent6/actions"><img alt="CI" src="https://img.shields.io/badge/CI-GitHub%20Actions-2088FF?logo=githubactions&logoColor=white"></a>
   <a href="LICENSE"><img alt="Licence: MIT" src="https://img.shields.io/badge/Licence-MIT-green.svg"></a>
   <img alt="Python 3.10+" src="https://img.shields.io/badge/Python-3.10%2B-blue.svg">
   <a href="https://pypi.org/project/freeagent6/"><img alt="PyPI" src="https://img.shields.io/pypi/v/freeagent6.svg"></a>
-  <a href="https://github.com/keshavsurname98-web/freeagent6/stargazers"><img alt="GitHub stars" src="https://img.shields.io/github/stars/keshavsurname98-web/freeagent6?style=flat"></a>
+  <a href="https://github.com/keshavstack/freeagent6/stargazers"><img alt="GitHub stars" src="https://img.shields.io/github/stars/keshavstack/freeagent6?style=flat"></a>
   <img alt="Default cost: $0" src="https://img.shields.io/badge/default%20cost-%240-brightgreen.svg">
   <img alt="Runtime dependencies: none" src="https://img.shields.io/badge/runtime%20deps-none-lightgrey.svg">
 </p>
@@ -156,7 +156,7 @@ pip install freeagent6        # or: uv tool install freeagent6
 Or from source, which also gives you the `install.sh` helper:
 
 ```bash
-git clone https://github.com/keshavsurname98-web/freeagent6.git
+git clone https://github.com/keshavstack/freeagent6.git
 cd freeagent6
 ./install.sh                  # read it first — it is short on purpose
 # equivalent manual route:
@@ -502,7 +502,7 @@ Daily updates: [docs/DAILY_UPDATES.md](docs/DAILY_UPDATES.md)
 
 [MIT](LICENSE). Use it, fork it, ship it — keeping AI coding free for everyone
 is the point. If it saves you money, a star on
-[GitHub](https://github.com/keshavsurname98-web/freeagent6) helps other people
+[GitHub](https://github.com/keshavstack/freeagent6) helps other people
 find it, and genuine usage by real developers is the only growth this
 project will ever pursue.
 

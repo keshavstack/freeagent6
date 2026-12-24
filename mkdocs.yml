@@ -1,6 +1,6 @@
 # MkDocs configuration for the FreeAgent6 documentation site.
 # Build locally:  pip install mkdocs-material && mkdocs serve
-# NOTE: keshavsurname98-web is a placeholder — replace with the real GitHub owner before
+# NOTE: keshavstack is a placeholder — replace with the real GitHub owner before
 # publishing the site (repo_url, edit_uri, and social links below).
 site_name: FreeAgent6
 site_description: >-
@@ -8,8 +8,8 @@ site_description: >-
   legitimate free tiers, automatic fallback, quota tracking, and a hard
   budget guard that defaults to $0.
 site_author: FreeAgent6 contributors
-repo_name: keshavsurname98-web/freeagent6
-repo_url: https://github.com/keshavsurname98-web/freeagent6
+repo_name: keshavstack/freeagent6
+repo_url: https://github.com/keshavstack/freeagent6
 edit_uri: edit/main/docs/
 docs_dir: docs
 copyright: Copyright &copy; FreeAgent6 contributors — MIT licensed
@@ -70,7 +70,7 @@ markdown_extensions:
 extra:
   social:
     - icon: fontawesome/brands/github
-      link: https://github.com/keshavsurname98-web/freeagent6
+      link: https://github.com/keshavstack/freeagent6
       name: FreeAgent6 on GitHub
 
 nav:

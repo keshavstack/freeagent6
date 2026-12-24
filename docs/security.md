@@ -3,7 +3,7 @@
 FreeAgent6 is a coding agent: it reads your project, proposes edits, and can
 run shell commands. The security model is built so that the safe path is the
 default path. This page describes the model; to report a vulnerability, see
-[SECURITY.md](https://github.com/keshavsurname98-web/freeagent6/blob/main/SECURITY.md)
+[SECURITY.md](https://github.com/keshavstack/freeagent6/blob/main/SECURITY.md)
 (private vulnerability reporting — never a public issue).
 
 ## Secrets
