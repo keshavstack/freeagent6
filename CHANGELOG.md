@@ -7,11 +7,68 @@ breaking CLI/config changes bump the minor version and are called out here).
 
 ## [Unreleased]
 
+## [0.3.0] — 2026-12-24
+
+Detail release: project scaffolding, stricter safety and validation,
+more scriptable output, and a 100+ test suite. The $0 promise is
+unchanged — budget guard still defaults to $0, keys still come from
+environment variables only, still stdlib-only.
+
+### Added
+
+- `freeagent6 init [path]`: scaffolds `freeagent6.json` (free routes,
+  $0 budget, offline/free-cloud profiles), an `AGENTS.md` project
+  instruction file, and a `.gitignore` entry for local state.
+  `AGENTS.md` / `FREEAGENT6.md` / `.freeagent6/context.md` are read
+  into agent context (capped) alongside the file index.
+- `freeagent6 commit-msg`: Conventional Commits message from the
+  staged diff (`--unstaged`, `--json`); deterministic offline fallback
+  when no provider answers, so it always works at $0. Prints only —
+  never commits.
+- `ask --stream`: print tokens as they arrive (Ollama and
+  OpenAI-compatible transports).
+- Usage CSV export: `usage --format csv`, `--export PATH`,
+  `--month YYYY-MM`.
+- `doctor --fix` fix suggestions and provider latency reporting on
+  live checks.
+- `config --check` plus strict config validation everywhere: unknown
+  keys (typos), wrong types, unknown/incomplete providers, negative or
+  non-finite budgets, and out-of-range `max_steps` fail fast with
+  clear messages instead of being silently ignored or crashing.
+- `sessions show/delete` alongside list; `completions --install`;
+  chat `/compact`, `/help`, `/exit` commands.
+- Atomic multi-file edit transactions (`apply_edits` tool) with
+  all-diffs-first confirmation and rollback on failure.
+- Deterministic local history compaction for long sessions (no extra
+  model call), automatic in the agent loop.
+- Runnable offline examples in `examples/` (mock agent, router
+  fallback, usage export), a command reference
+  (`docs/commands.md`), a PyPI trusted-publishing maintainer guide
+  (`docs/publishing.md`), repository label definitions, and CI on
+  Python 3.10–3.14.
+
+### Fixed
+
+- Shell confirmation gate could be bypassed with substitution,
+  chaining, or redirection after a read-only prefix
+  (e.g. `ls $(...)`); any shell metacharacter now requires
+  confirmation.
+- Incomplete custom-provider config crashed with a bare `TypeError`;
+  it now reports exactly which fields are missing.
+- Corrupt numeric fields in the usage log crashed summaries; they are
+  now treated as zero.
+- Malformed provider responses raised bare `KeyError`/`JSONDecodeError`
+  instead of a provider error with a fix hint and fallback.
+- Tool calls whose file content contains braces could be truncated by
+  the parser; parsing now uses a real JSON decoder.
+- `read_file` on a directory, `list_files` on a missing path, empty
+  `edit_file` targets, and bad tool arguments now produce clear
+  tool errors the agent can recover from.
+
 ### Changed
 
 - Redesigned the README banner: restrained dark hero with a terminal
   demo card; removed the PyPI badge until the package is published.
-
 - Repositioned project messaging around $0 local/free-tier coding for
   developers who can't pay for AI tools: unified tagline across README,
   docs, package metadata, and CLI; removed the standalone access-guide
@@ -72,6 +129,7 @@ environment variables only, still stdlib-only.
 - Docs: researched comparison (docs/RESEARCH.md), provider guide, and
   legitimate growth plan (docs/GROWTH.md).
 
-[Unreleased]: https://github.com/keshavstack/freeagent6/compare/v0.2.0...HEAD
+[Unreleased]: https://github.com/keshavstack/freeagent6/compare/v0.3.0...HEAD
+[0.3.0]: https://github.com/keshavstack/freeagent6/releases/tag/v0.3.0
 [0.2.0]: https://github.com/keshavstack/freeagent6/releases/tag/v0.2.0
 [0.1.0]: https://github.com/keshavstack/freeagent6/releases/tag/v0.1.0

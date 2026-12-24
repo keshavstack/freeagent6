@@ -80,18 +80,26 @@ or engagement, ever. The growth plan is written down in
 **A real coding agent**
 
 - `ask` for one-shot tasks, `chat` for interactive sessions.
-- Persistent, resumable sessions (`--session <name>`, `sessions` command).
+- Persistent, resumable sessions (`--session <name>`, `sessions`
+  list/show/delete), with local history compaction for long chats.
+- `freeagent6 init` scaffolds a project: config with offline/free-cloud
+  profiles plus an `AGENTS.md` instruction file read into every session.
+- Atomic multi-file edit transactions with rollback, and
+  `freeagent6 commit-msg` for diff-based commit messages (offline
+  fallback included).
 - Confirm-gated tools: file read/write/edit, shell, and git, sandboxed to
   your project root. Path escapes are refused.
 - **Diff preview before writes**, plus `--dry-run` to see exactly what would
   change without touching a file.
 - `.gitignore`-aware project context and `git diff` awareness.
-- Streaming responses on OpenAI-compatible transports.
+- Streaming responses (`ask --stream`) on Ollama and OpenAI-compatible
+  transports.
 
 **Developer experience**
 
 - `doctor` shows which routes are ready and your $0 runway;
-  `doctor --live` additionally probes provider health.
+  `doctor --live` probes provider health with latency, `doctor --fix`
+  prints the exact fix for every unready route.
 - `models` lists the configured model for every route.
 - `config` shows your effective configuration; named **profiles**
   (`--profile <name>`) switch provider order and budget per context —
@@ -99,7 +107,10 @@ or engagement, ever. The growth plan is written down in
 - `--json` output for scripting and CI.
 - Actionable error messages with fix hints ("no key — set `GROQ_API_KEY`…")
   instead of bare stack traces.
-- Shell completions for **bash, zsh, and fish**.
+- Strict config validation (`config --check`) — typos fail fast with a
+  clear message instead of being silently ignored.
+- Usage export to CSV (`usage --format csv` / `--export PATH`).
+- Shell completions for **bash, zsh, and fish**, with `--install`.
 - Built-in secret scanner (`scan-secrets`) plus a pre-commit hook, so API
   keys and `.env` files do not end up in git.
 - **Zero runtime dependencies.** Python 3.10+ standard library only —
@@ -235,13 +246,15 @@ flags for your version. The essentials:
 | `freeagent6 ask "<task>"` | One-shot agent task in the current project |
 | `freeagent6 chat` | Interactive session |
 | `freeagent6 chat --session <name>` | Start or resume a named persistent session |
-| `freeagent6 sessions` | List saved sessions |
+| `freeagent6 init` | Scaffold `freeagent6.json` + `AGENTS.md` in a project |
+| `freeagent6 commit-msg` | Commit message from your staged diff (offline fallback) |
+| `freeagent6 sessions [show\|delete]` | List, inspect, or delete saved sessions |
 | `freeagent6 doctor` | Which routes are ready, budget, $0 runway |
 | `freeagent6 doctor --live` | As above, plus live provider health probes |
 | `freeagent6 models` | Configured model for every provider route |
-| `freeagent6 config` | Show effective configuration and active profile |
+| `freeagent6 config [--check]` | Show/validate effective configuration and profile |
 | `freeagent6 setup` | Guided links to legitimate free-tier sign-ups |
-| `freeagent6 usage` | Token usage, cost estimates, quota state |
+| `freeagent6 usage [--format csv]` | Token usage, cost estimates, quota state, CSV export |
 | `freeagent6 scan-secrets [path]` | Scan for API keys/tokens/`.env` files before committing |
 | `freeagent6 completions <bash\|zsh\|fish>` | Print shell completions |
 | `freeagent6 demo` | Offline mock demo, no key or network needed |
@@ -406,10 +419,11 @@ Brand assets live in [`assets/`](assets/): [`logo.svg`](assets/logo.svg),
 
 Direction, not promises — dates move, and honest scope beats hype:
 
-- **Now (v0.2.0):** persistent sessions, diff preview + `--dry-run`, `models`
-  and `config` commands with profiles, shell completions, `--json` output,
-  error fix hints, token/cost estimation, `doctor --live` provider health,
-  `install.sh`.
+- **Now (v0.3.0):** everything from v0.2.0 (sessions, diff preview +
+  `--dry-run`, profiles, completions, `--json`, fix hints, `doctor --live`)
+  plus `init`/`AGENTS.md` project instructions, `commit-msg`, streaming,
+  usage CSV export, `doctor --fix`, strict config validation, atomic
+  multi-file edits, history compaction, and runnable offline examples.
 - **Next:** more verified free-tier presets as they appear (and removal of
   dead ones), better small-model prompting for local Ollama models, richer
   session management, and packaging polish (PyPI releases, signed tags).
