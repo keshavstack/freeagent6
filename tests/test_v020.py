@@ -52,10 +52,9 @@ class CleanEnvTestCase(unittest.TestCase):
 
 
 class VersionTests(unittest.TestCase):
-    def test_version_020_everywhere(self):
-        self.assertEqual(__version__, "0.2.0")
+    def test_version_consistent_everywhere(self):
         pyproject = (ROOT / "pyproject.toml").read_text()
-        self.assertIn('version = "0.2.0"', pyproject)
+        self.assertIn(f'version = "{__version__}"', pyproject)
         self.assertIn("https://github.com/keshavstack/freeagent6", pyproject)
         self.assertIn("dependencies = []", pyproject)  # zero runtime deps
 
@@ -585,7 +584,7 @@ class CliTests(CleanEnvTestCase):
             code, out, _ = self.run_cli(["doctor", "--json"])
             self.assertEqual(code, 0)
             payload = json.loads(out)
-            self.assertEqual(payload["version"], "0.2.0")
+            self.assertEqual(payload["version"], __version__)
             self.assertEqual(payload["ready_free_routes"], 1)
             self.assertEqual(payload["providers"][0]["status"], "running")
             code, out, _ = self.run_cli(["doctor", "--live"])
