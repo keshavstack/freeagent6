@@ -16,8 +16,7 @@ from freeagent6.agent import Agent, compact_messages, parse_tool_call
 from freeagent6.cli import main
 from freeagent6.config import Config, validate_config_data
 from freeagent6.context import context_summary, project_instructions
-from freeagent6.project import (fallback_commit_message,
-                                generate_commit_message, init_project)
+from freeagent6.project import fallback_commit_message, generate_commit_message, init_project
 from freeagent6.providers import MockProvider, ProviderError, Reply
 from freeagent6.router import Router, UsageLog
 from freeagent6.sessions import SessionStore
@@ -96,9 +95,9 @@ class ConfigValidationTests(unittest.TestCase):
 
     def test_bad_env_budget_clear_error(self) -> None:
         with patch.dict(os.environ,
-                        {"FREEAGENT6_MONTHLY_BUDGET_USD": "lots"}):
-            with self.assertRaisesRegex(ValueError, "FREEAGENT6_MONTHLY"):
-                Config.load("/nonexistent/freeagent6.json")
+                        {"FREEAGENT6_MONTHLY_BUDGET_USD": "lots"}), \
+                self.assertRaisesRegex(ValueError, "FREEAGENT6_MONTHLY"):
+            Config.load("/nonexistent/freeagent6.json")
 
 
 class ShellGateTests(unittest.TestCase):
@@ -287,18 +286,18 @@ class UsageExportTests(unittest.TestCase):
 
 class SessionCliTests(unittest.TestCase):
     def test_show_and_delete(self) -> None:
-        with tempfile.TemporaryDirectory() as d:
-            with patch.dict(os.environ, {"FREEAGENT6_SESSION_DIR": d}):
-                SessionStore().save("demo", [
-                    {"role": "user", "content": "hello there"}])
-                code, out = run_cli(["sessions", "show", "demo"])
-                self.assertEqual(code, 0)
-                self.assertIn("hello there", out)
-                code, out = run_cli(["sessions", "delete", "demo", "--yes"])
-                self.assertEqual(code, 0)
-                self.assertFalse(SessionStore().exists("demo"))
-                code, _ = run_cli(["sessions", "delete", "demo", "--yes"])
-                self.assertEqual(code, 1)
+        with tempfile.TemporaryDirectory() as d, \
+                patch.dict(os.environ, {"FREEAGENT6_SESSION_DIR": d}):
+            SessionStore().save("demo", [
+                {"role": "user", "content": "hello there"}])
+            code, out = run_cli(["sessions", "show", "demo"])
+            self.assertEqual(code, 0)
+            self.assertIn("hello there", out)
+            code, out = run_cli(["sessions", "delete", "demo", "--yes"])
+            self.assertEqual(code, 0)
+            self.assertFalse(SessionStore().exists("demo"))
+            code, _ = run_cli(["sessions", "delete", "demo", "--yes"])
+            self.assertEqual(code, 1)
 
 
 class CliV030Tests(unittest.TestCase):
