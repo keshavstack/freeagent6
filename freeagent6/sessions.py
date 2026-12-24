@@ -1,0 +1,128 @@
+"""Named conversation sessions, stored as JSON under ``.freeagent6/sessions/``.
+
+One file per session: ``.freeagent6/sessions/<id>.json`` containing
+``{"id", "created_at", "updated_at", "messages": [{"role", "content"}, ...]}``.
+The directory can be overridden with ``FREEAGENT6_SESSION_DIR`` (used by tests).
+Session ids are restricted to a safe filename alphabet — no path traversal.
+"""
+from __future__ import annotations
+
+import json
+import os
+import re
+import time
+from dataclasses import dataclass, field
+from pathlib import Path
+from typing import Any
+
+from .providers import Message
+
+_ID_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$")
+DEFAULT_DIR = ".freeagent6/sessions"
+
+
+def default_root() -> Path:
+    return Path(os.environ.get("FREEAGENT6_SESSION_DIR", DEFAULT_DIR))
+
+
+def validate_session_id(session_id: str) -> str:
+    if not _ID_RE.match(session_id) or ".." in session_id:
+        raise ValueError(
+            f"invalid session id {session_id!r}: use 1-64 chars of "
+            "letters, digits, '.', '_' or '-', starting with a letter/digit")
+    return session_id
+
+
+@dataclass
+class Session:
+    id: str
+    messages: list[Message] = field(default_factory=list)
+    created_at: float = 0.0
+    updated_at: float = 0.0
+
+    def to_dict(self) -> dict[str, Any]:
+        return {"id": self.id, "created_at": self.created_at,
+                "updated_at": self.updated_at, "messages": self.messages}
+
+    def summary(self) -> dict[str, Any]:
+        first_user = next((m.get("content", "") for m in self.messages
+                           if m.get("role") == "user"), "")
+        return {"id": self.id, "messages": len(self.messages),
+                "created_at": self.created_at, "updated_at": self.updated_at,
+                "title": first_user[:80]}
+
+
+class SessionStore:
+    """Save/load/list sessions in one directory (default ``.freeagent6/sessions``)."""
+
+    def __init__(self, root: str | Path | None = None) -> None:
+        self.root = Path(root) if root is not None else default_root()
+
+    def path_for(self, session_id: str) -> Path:
+        return self.root / f"{validate_session_id(session_id)}.json"
+
+    def exists(self, session_id: str) -> bool:
+        return self.path_for(session_id).is_file()
+
+    def save(self, session_id: str, messages: list[Message]) -> Session:
+        path = self.path_for(session_id)
+        now = time.time()
+        created = now
+        if path.is_file():
+            try:
+                created = float(json.loads(path.read_text()).get("created_at", now))
+            except (json.JSONDecodeError, OSError, TypeError, ValueError):
+                created = now
+        session = Session(id=session_id,
+                          messages=[dict(m) for m in messages],
+                          created_at=created, updated_at=now)
+        self.root.mkdir(parents=True, exist_ok=True)
+        tmp = path.with_suffix(".json.tmp")
+        tmp.write_text(json.dumps(session.to_dict(), indent=2) + "\n")
+        tmp.replace(path)  # atomic on POSIX and Windows
+        return session
+
+    def load(self, session_id: str) -> Session:
+        path = self.path_for(session_id)
+        if not path.is_file():
+            raise FileNotFoundError(f"no such session: {session_id} ({path})")
+        try:
+            data = json.loads(path.read_text())
+        except json.JSONDecodeError as e:
+            raise ValueError(f"corrupt session file {path}: {e}") from e
+        messages = data.get("messages", [])
+        if not isinstance(messages, list) or not all(
+                isinstance(m, dict) and "role" in m and "content" in m
+                for m in messages):
+            raise ValueError(f"corrupt session file {path}: bad messages")
+        return Session(id=str(data.get("id", session_id)),
+                       messages=[{"role": str(m["role"]),
+                                  "content": str(m["content"])} for m in messages],
+                       created_at=float(data.get("created_at", 0.0)),
+                       updated_at=float(data.get("updated_at", 0.0)))
+
+    def list(self) -> list[dict[str, Any]]:
+        """Session summaries, most recently updated first."""
+        if not self.root.is_dir():
+            return []
+        out: list[dict[str, Any]] = []
+        for path in self.root.glob("*.json"):
+            try:
+                out.append(self.load(path.stem).summary())
+            except (ValueError, FileNotFoundError):
+                continue  # skip corrupt files rather than breaking the listing
+        out.sort(key=lambda s: s["updated_at"], reverse=True)
+        return out
+
+
+def save_session(session_id: str, messages: list[Message],
+                 root: str | Path | None = None) -> Session:
+    return SessionStore(root).save(session_id, messages)
+
+
+def load_session(session_id: str, root: str | Path | None = None) -> Session:
+    return SessionStore(root).load(session_id)
+
+
+def list_sessions(root: str | Path | None = None) -> list[dict[str, Any]]:
+    return SessionStore(root).list()

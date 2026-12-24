@@ -1,0 +1,92 @@
+# MkDocs configuration for the FreeAgent6 documentation site.
+# Build locally:  pip install mkdocs-material && mkdocs serve
+# NOTE: keshavsurname98-web is a placeholder — replace with the real GitHub owner before
+# publishing the site (repo_url, edit_uri, and social links below).
+site_name: FreeAgent6
+site_description: >-
+  Open-source AI coding agent + free-tier router. Local Ollama models and
+  legitimate free tiers, automatic fallback, quota tracking, and a hard
+  budget guard that defaults to $0.
+site_author: FreeAgent6 contributors
+repo_name: keshavsurname98-web/freeagent6
+repo_url: https://github.com/keshavsurname98-web/freeagent6
+edit_uri: edit/main/docs/
+docs_dir: docs
+copyright: Copyright &copy; FreeAgent6 contributors — MIT licensed
+
+theme:
+  name: material
+  features:
+    - navigation.tabs
+    - navigation.sections
+    - navigation.top
+    - navigation.footer
+    - search.suggest
+    - search.highlight
+    - content.code.copy
+    - content.action.edit
+    - toc.follow
+  palette:
+    - media: "(prefers-color-scheme: light)"
+      scheme: default
+      primary: teal
+      accent: deep orange
+      toggle:
+        icon: material/weather-night
+        name: Switch to dark mode
+    - media: "(prefers-color-scheme: dark)"
+      scheme: slate
+      primary: teal
+      accent: deep orange
+      toggle:
+        icon: material/weather-sunny
+        name: Switch to light mode
+
+plugins:
+  - search
+
+markdown_extensions:
+  - admonition
+  - attr_list
+  - md_in_html
+  - tables
+  - toc:
+      permalink: true
+  - pymdownx.details
+  - pymdownx.highlight:
+      anchor_linenums: true
+  - pymdownx.inlinehilite
+  - pymdownx.snippets
+  - pymdownx.superfences:
+      custom_fences:
+        - name: mermaid
+          class: mermaid
+          format: !!python/name:pymdownx.superfences.fence_code_format
+  - pymdownx.tabbed:
+      alternate_style: true
+  - pymdownx.tasklist:
+      custom_checkbox: true
+
+extra:
+  social:
+    - icon: fontawesome/brands/github
+      link: https://github.com/keshavsurname98-web/freeagent6
+      name: FreeAgent6 on GitHub
+
+nav:
+  - Home: index.md
+  - Getting started:
+      - Install: install.md
+      - Providers: providers.md
+      - Configuration: configuration.md
+  - Reference:
+      - Security model: security.md
+      - Architecture: architecture.md
+      - FAQ: faq.md
+      - Roadmap: roadmap.md
+  - Research:
+      - Free tiers & alternatives research: RESEARCH.md
+      - Legitimate free Claude access: CLAUDE_ACCESS.md
+  - Project:
+      - Growth plan: GROWTH.md
+      - Daily updates: DAILY_UPDATES.md

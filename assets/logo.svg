@@ -1,0 +1,32 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" role="img" aria-labelledby="title desc">
+  <title id="title">FreeAgent6 logo</title>
+  <desc id="desc">A geometric agent mark inside a hexagon, with a circular loop suggesting the number six.</desc>
+  <defs>
+    <linearGradient id="edge" x1="64" y1="64" x2="448" y2="448" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#22d3ee"/>
+      <stop offset="0.55" stop-color="#818cf8"/>
+      <stop offset="1" stop-color="#a78bfa"/>
+    </linearGradient>
+    <linearGradient id="face" x1="128" y1="80" x2="384" y2="432" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#172033"/>
+      <stop offset="1" stop-color="#0b1120"/>
+    </linearGradient>
+  </defs>
+
+  <!-- Hexagonal shell: readable on both light and dark backgrounds. -->
+  <path d="M256 36 446 146v220L256 476 66 366V146Z"
+        fill="url(#face)" stroke="url(#edge)" stroke-width="26" stroke-linejoin="round"/>
+
+  <!-- Agent: an A-frame body with a node for a head. -->
+  <circle cx="256" cy="142" r="27" fill="#34d399"/>
+  <path d="M256 188 158 372M256 188l98 184"
+        fill="none" stroke="#f8fafc" stroke-width="34" stroke-linecap="round" stroke-linejoin="round"/>
+
+  <!-- The bowl of the 6 doubles as the agent crossbar. -->
+  <circle cx="256" cy="318" r="54" fill="none" stroke="#22d3ee" stroke-width="30"/>
+  <circle cx="256" cy="318" r="13" fill="#f8fafc"/>
+
+  <!-- Small terminal prompt chevron. -->
+  <path d="m126 238 34 30-34 30" fill="none" stroke="#34d399" stroke-width="20"
+        stroke-linecap="round" stroke-linejoin="round"/>
+</svg>

@@ -1,0 +1,185 @@
+"""Router: free-first fallback chain, quota tracker, hard budget guard, usage log."""
+from __future__ import annotations
+
+import json
+import time
+from datetime import date
+from pathlib import Path
+from collections.abc import Callable
+from typing import Any
+
+from .config import Config, Provider
+from .providers import (ChatClient, Message, OnToken, ProviderError, Reply,
+                        estimate_cost, hint_for_error, make_client)
+
+__all__ = ["AllProvidersFailed", "BudgetExceeded", "DAILY_CAPS", "Router",
+           "UsageLog", "estimate_cost"]
+
+
+class BudgetExceeded(Exception):
+    pass
+
+
+class AllProvidersFailed(Exception):
+    """Every route was skipped or failed. Carries per-provider errors + hints."""
+
+    def __init__(self, message: str, errors: list[str] | None = None,
+                 hints: list[str] | None = None) -> None:
+        super().__init__(message)
+        self.errors = errors or []
+        self.hints = hints or []
+
+
+class UsageLog:
+    """Append-only JSONL usage log; summaries feed `freeagent6 usage`."""
+
+    def __init__(self, path: str | Path) -> None:
+        self.path = Path(path)
+
+    def record(self, reply: Reply, cost_usd: float) -> None:
+        self.path.parent.mkdir(parents=True, exist_ok=True)
+        entry = {"ts": time.time(), "date": date.today().isoformat(),
+                 "provider": reply.provider, "model": reply.model,
+                 "input_tokens": reply.input_tokens,
+                 "output_tokens": reply.output_tokens,
+                 "total_tokens": reply.total_tokens,
+                 "cost_usd": round(cost_usd, 6),
+                 "estimated_cost_usd": round(cost_usd, 6)}
+        with self.path.open("a") as f:
+            f.write(json.dumps(entry) + "\n")
+
+    def entries(self) -> list[dict[str, Any]]:
+        if not self.path.is_file():
+            return []
+        out: list[dict[str, Any]] = []
+        for line in self.path.read_text().splitlines():
+            try:
+                entry = json.loads(line)
+            except json.JSONDecodeError:
+                continue
+            if isinstance(entry, dict):
+                out.append(entry)
+        return out
+
+    def month_spend(self, month: str | None = None) -> float:
+        month = month or date.today().strftime("%Y-%m")
+        return sum(float(e.get("cost_usd", 0.0)) for e in self.entries()
+                   if str(e.get("date", "")).startswith(month))
+
+    def today_requests(self, provider: str) -> int:
+        today = date.today().isoformat()
+        return sum(1 for e in self.entries()
+                   if e.get("date") == today and e.get("provider") == provider)
+
+    def summary(self, month: str | None = None) -> dict[str, Any]:
+        """Token/cost totals for a month (default: current), by provider."""
+        month = month or date.today().strftime("%Y-%m")
+        today = date.today().isoformat()
+        by_provider: dict[str, dict[str, Any]] = {}
+        totals = {"requests": 0, "input_tokens": 0, "output_tokens": 0,
+                  "total_tokens": 0, "cost_usd": 0.0}
+        for e in self.entries():
+            if not str(e.get("date", "")).startswith(month):
+                continue
+            name = str(e.get("provider", "unknown"))
+            bucket = by_provider.setdefault(name, {
+                "requests": 0, "requests_today": 0, "input_tokens": 0,
+                "output_tokens": 0, "total_tokens": 0, "cost_usd": 0.0})
+            in_tok = int(e.get("input_tokens", 0) or 0)
+            out_tok = int(e.get("output_tokens", 0) or 0)
+            cost = float(e.get("cost_usd", 0.0) or 0.0)
+            for target in (bucket, totals):
+                target["requests"] += 1
+                target["input_tokens"] += in_tok
+                target["output_tokens"] += out_tok
+                target["total_tokens"] += in_tok + out_tok
+                target["cost_usd"] = round(float(target["cost_usd"]) + cost, 6)
+            if e.get("date") == today:
+                bucket["requests_today"] += 1
+        return {"month": month, **totals,
+                "estimated_cost_usd": totals["cost_usd"],
+                "by_provider": by_provider}
+
+
+# Known free daily request caps (Dec 2026, docs/RESEARCH.md). None = unpublished/local.
+DAILY_CAPS: dict[str, int | None] = {
+    "ollama": None, "gemini": None, "groq": 100, "openrouter": 50,
+    "anthropic": None,
+}
+
+
+class Router:
+    """Try providers in order; skip unconfigured, over-quota, or over-budget ones.
+
+    Budget guard: with the default $0 monthly budget, paid providers are never
+    called. Paid calls also hard-stop once recorded month spend reaches budget.
+    """
+
+    def __init__(self, config: Config,
+                 client_factory: Callable[[Provider], ChatClient] = make_client,
+                 usage: UsageLog | None = None) -> None:
+        self.config = config
+        self.factory = client_factory
+        self.usage = usage or UsageLog(config.usage_log)
+        self._clients: dict[str, ChatClient] = {}
+
+    def _client(self, p: Provider) -> ChatClient:
+        if p.name not in self._clients:
+            self._clients[p.name] = self.factory(p)
+        return self._clients[p.name]
+
+    def _allowed(self, p: Provider) -> tuple[bool, str]:
+        if not p.configured:
+            return False, f"no key (set {p.key_env})"
+        cap = DAILY_CAPS.get(p.name)
+        if cap is not None and self.usage.today_requests(p.name) >= cap:
+            return False, f"free daily cap reached ({cap}/day)"
+        if not p.free:
+            if self.config.monthly_budget_usd <= 0:
+                return False, "paid provider blocked by $0 budget guard"
+            if self.usage.month_spend() >= self.config.monthly_budget_usd:
+                return False, "monthly budget reached"
+        return True, "ok"
+
+    def chat(self, messages: list[Message],
+             on_token: OnToken | None = None,
+             on_fallback: Callable[[str, str], None] | None = None) -> Reply:
+        errors: list[str] = []
+        hints: list[str] = []
+
+        def add_hint(hint: str) -> None:
+            if hint and hint not in hints:
+                hints.append(hint)
+
+        for p in self.config.providers:
+            ok, why = self._allowed(p)
+            if not ok:
+                errors.append(f"{p.name}: skipped ({why})")
+                if not p.configured:
+                    add_hint(hint_for_error(401, p))
+                elif "cap" in why:
+                    add_hint(hint_for_error(429, p))
+                continue
+            try:
+                reply = self._client(p).chat(messages, on_token=on_token)
+            except ProviderError as e:
+                errors.append(f"{p.name}: {e}")
+                add_hint(hint_for_error(e.status, p, str(e)))
+                if on_fallback:
+                    on_fallback(p.name, str(e))
+                continue
+            cost = 0.0 if p.free else estimate_cost(
+                reply.input_tokens, reply.output_tokens, p.price_per_mtok)
+            if not p.free and self.usage.month_spend() + cost \
+                    > self.config.monthly_budget_usd:
+                raise BudgetExceeded(
+                    f"{p.name} call would exceed monthly budget "
+                    f"${self.config.monthly_budget_usd:.2f}; "
+                    "refusing to record overspend")
+            self.usage.record(reply, cost)
+            return reply
+        message = ("No provider could answer. Tried:\n  " + "\n  ".join(errors)
+                   + "\nRun `freeagent6 doctor` or `freeagent6 setup`.")
+        if hints:
+            message += "\nHints:\n  " + "\n  ".join(f"- {h}" for h in hints)
+        raise AllProvidersFailed(message, errors=errors, hints=hints)
