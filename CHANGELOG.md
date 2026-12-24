@@ -9,6 +9,9 @@ breaking CLI/config changes bump the minor version and are called out here).
 
 ### Changed
 
+- Redesigned the README banner: restrained dark hero with a terminal
+  demo card; removed the PyPI badge until the package is published.
+
 - Repositioned project messaging around $0 local/free-tier coding for
   developers who can't pay for AI tools: unified tagline across README,
   docs, package metadata, and CLI; removed the standalone access-guide
