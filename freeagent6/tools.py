@@ -12,6 +12,9 @@ from typing import Any
 SAFE_COMMANDS = {"ls", "pwd", "cat", "head", "tail", "wc", "grep", "rg", "find",
                  "git status", "git diff", "git log", "python3 --version"}
 BLOCKED = ("rm -rf /", "mkfs", "dd if=", ":(){", "shutdown", "reboot")
+# Shell metacharacters: a "safe" read-only prefix must never smuggle a second
+# command, substitution, or redirection past the confirmation gate.
+SHELL_META = (";", "&", "|", ">", "<", "$", "`", "\n", "\r", "\\")
 
 
 class ToolDenied(Exception):
@@ -55,10 +58,19 @@ class Tools:
             raise ToolDenied(f"user declined: {what}")
 
     def read_file(self, path: str) -> str:
-        return self._path(path).read_text(errors="replace")[:50_000]
+        p = self._path(path)
+        if p.is_dir():
+            raise ToolDenied(f"{path} is a directory; use list_files")
+        if not p.is_file():
+            raise ToolDenied(f"no such file: {path}")
+        return p.read_text(errors="replace")[:50_000]
 
     def list_files(self, path: str = ".") -> str:
         base = self._path(path)
+        if not base.exists():
+            raise ToolDenied(f"no such path: {path}")
+        if base.is_file():
+            return str(base.relative_to(self.root))
         return "\n".join(sorted(str(p.relative_to(self.root))
                                 for p in base.rglob("*") if p.is_file())[:500])
 
@@ -70,6 +82,8 @@ class Tools:
 
     def preview_edit(self, path: str, old: str, new: str) -> str:
         """Unified diff of replacing ``old`` with ``new``; applies nothing."""
+        if not old:
+            raise ToolDenied("edit_file 'old' must not be empty")
         text = self._path(path).read_text(errors="replace")
         if old not in text:
             raise ToolDenied(f"edit target not found in {path}")
@@ -94,13 +108,67 @@ class Tools:
         self._path(path).write_text(text.replace(old, new, 1))
         return f"edited {path}"
 
+    def apply_edits(self, edits: list[dict[str, Any]]) -> str:
+        """Apply several write/edit operations as one transaction.
+
+        All diffs are computed (and shown) first; if any operation fails
+        validation, nothing is written. If a write fails mid-transaction,
+        already-written files are rolled back to their original content
+        (newly created files are removed).
+        """
+        if not isinstance(edits, list) or not edits:
+            raise ToolDenied("apply_edits needs a non-empty list of edits")
+        plan: list[tuple[Path, str, str | None, str]] = []  # path, rel, old, new
+        for i, edit in enumerate(edits):
+            if not isinstance(edit, dict) or "path" not in edit:
+                raise ToolDenied(f"edit #{i} must be an object with a 'path'")
+            rel = str(edit["path"])
+            p = self._path(rel)
+            old = p.read_text(errors="replace") if p.is_file() else None
+            if "content" in edit:
+                new = str(edit["content"])
+            elif "old" in edit and "new" in edit:
+                if old is None:
+                    raise ToolDenied(f"edit target file not found: {rel}")
+                if not edit["old"] or str(edit["old"]) not in old:
+                    raise ToolDenied(f"edit target not found in {rel}")
+                new = old.replace(str(edit["old"]), str(edit["new"]), 1)
+            else:
+                raise ToolDenied(
+                    f"edit #{i} needs either 'content' or 'old'+'new'")
+            plan.append((p, rel, old, new))
+        diffs = "\n".join(unified_diff(old or "", new, rel)
+                          for _, rel, old, new in plan)
+        if self.dry_run:
+            return f"[dry-run] would apply {len(plan)} edit(s):\n{diffs}"
+        self._gate(f"apply {len(plan)} edit(s)\n{diffs[:3000]}")
+        written: list[tuple[Path, str | None]] = []
+        try:
+            for p, _rel, old, new in plan:
+                p.parent.mkdir(parents=True, exist_ok=True)
+                p.write_text(new)
+                written.append((p, old))
+        except OSError as e:
+            for p, old in reversed(written):
+                try:
+                    if old is None:
+                        p.unlink(missing_ok=True)
+                    else:
+                        p.write_text(old)
+                except OSError:
+                    pass
+            raise ToolDenied(f"transaction rolled back: {e}") from e
+        return "applied edits: " + ", ".join(rel for _, rel, _, _ in plan)
+
     def run_shell(self, command: str) -> str:
         if any(b in command for b in BLOCKED):
             raise ToolDenied("blocked command pattern")
         if self.dry_run:
             return f"[dry-run] would run: {command}"
-        safe = any(command.strip() == s or command.strip().startswith(s + " ")
-                   for s in SAFE_COMMANDS)
+        stripped = command.strip()
+        safe = not any(m in command for m in SHELL_META) and any(
+            stripped == s or stripped.startswith(s + " ")
+            for s in SAFE_COMMANDS)
         if not safe:
             self._gate(f"run shell: {command}")
         proc = subprocess.run(command, shell=True, cwd=self.root,
@@ -118,7 +186,13 @@ class Tools:
             "run_shell": self.run_shell, "git_diff": self.git_diff,
             "preview_write": self.preview_write,
             "preview_edit": self.preview_edit,
+            "apply_edits": self.apply_edits,
         }.get(name)
         if fn is None:
             raise ToolDenied(f"unknown tool: {name}")
-        return fn(**args)
+        if not isinstance(args, dict):
+            raise ToolDenied(f"tool {name} args must be an object")
+        try:
+            return fn(**args)
+        except TypeError as e:
+            raise ToolDenied(f"bad arguments for {name}: {e}") from e

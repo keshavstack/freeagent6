@@ -1,16 +1,18 @@
-"""FreeAgent6 CLI: ask, chat, doctor, setup, usage, models, config, sessions,
-completions, scan-secrets, demo. Stdlib only; ``--json`` where it makes sense."""
+"""FreeAgent6 CLI: ask, chat, init, commit-msg, doctor, setup, usage, models,
+config, sessions, completions, scan-secrets, demo. Stdlib only."""
 from __future__ import annotations
 
 import argparse
 import json
 import sys
+from pathlib import Path
 from typing import Any
 
 from . import __version__
 from .agent import Agent
 from .completions import SHELLS, generate
 from .config import FREE_MODELS, Config
+from .project import generate_commit_message, git_diff, init_project
 from .providers import Message, MockProvider, health
 from .router import (DAILY_CAPS, AllProvidersFailed, BudgetExceeded, Router,
                      UsageLog)
@@ -55,9 +57,14 @@ def _save_session(args: argparse.Namespace, agent: Agent,
 def cmd_ask(args: argparse.Namespace) -> int:
     cfg = _load(args)
     agent, store = _make_agent(args, cfg)
+    if args.stream and args.json:
+        print("error: --stream and --json cannot be combined", file=sys.stderr)
+        return 2
     try:
         answer = agent.run(
             " ".join(args.task),
+            on_token=(lambda tok: print(tok, end="", flush=True))
+            if args.stream else None,
             on_event=lambda e: print(f"[{e}]", file=sys.stderr))
     except (AllProvidersFailed, BudgetExceeded) as e:
         _save_session(args, agent, store)
@@ -72,6 +79,8 @@ def cmd_ask(args: argparse.Namespace) -> int:
     if args.json:
         _emit_json({"ok": True, "answer": answer, "session": args.session,
                     "dry_run": args.dry_run, "profile": cfg.profile})
+    elif args.stream:
+        print()  # tokens already printed as they arrived
     else:
         print(answer)
     return 0
@@ -97,6 +106,19 @@ def cmd_chat(args: argparse.Namespace) -> int:
             _save_session(args, agent, store)
             return 130
         if not task:
+            continue
+        if task in ("/help", "/compact", "/exit", "/quit"):
+            if task == "/help":
+                print("Commands: /compact (shrink history), /exit. "
+                      "Anything else is sent to the agent.")
+            elif task == "/compact":
+                changed = agent.compact(max_chars=1)
+                print(f"History compacted ({len(agent.messages)} messages)."
+                      if changed else "History is already compact.")
+                _save_session(args, agent, store)
+            else:
+                _save_session(args, agent, store)
+                return 0
             continue
         try:
             print(agent.run(task,
@@ -137,11 +159,27 @@ def cmd_doctor(args: argparse.Namespace) -> int:
                       + (f" / ~{cap} free cap" if cap else ""))
         elif info["status"] == "unreachable" and info["kind"] == "ollama":
             detail = "not running (start: ollama serve)"
+        latency = info.get("latency_ms")
+        suffix = f" ({latency:.0f} ms)" if isinstance(latency, (int, float)) else ""
         print(f"  {info['name']:<11} {'FREE' if info['free'] else 'PAID'}  "
-              f"{info['model']:<28} {detail}")
+              f"{info['model']:<28} {detail}{suffix}")
         print(f"  {'':<11} {info['note']}")
         if info.get("hint") and not info["ready"]:
             print(f"  {'':<11} hint: {info['hint']}")
+    if args.fix:
+        print("\nFix suggestions:")
+        for info in providers:
+            if not info["ready"]:
+                print(f"  - {info['name']}: {info.get('hint') or info['detail']}")
+        state_dir = Path(cfg.usage_log).parent
+        state_dir.mkdir(parents=True, exist_ok=True)
+        print(f"  - ensured local state directory exists: {state_dir}/")
+        if not Path("freeagent6.json").is_file():
+            print("  - no freeagent6.json here; run `freeagent6 init` to "
+                  "create project config + AGENTS.md")
+        if ready_free == 0:
+            print("  - fastest $0 route: install Ollama, then "
+                  "`ollama pull qwen3-coder && ollama serve`")
     if ready_free:
         print(f"\n$0 runway: {ready_free} free route(s) ready. Local Ollama never "
               "expires; free tiers reset daily, so long-term $0 coding is "
@@ -191,6 +229,15 @@ def cmd_setup(args: argparse.Namespace) -> int:
 def cmd_usage(args: argparse.Namespace) -> int:
     cfg = _load(args)
     usage = UsageLog(cfg.usage_log)
+    if args.format == "csv" or args.export:
+        text = usage.export_csv(month=args.month)
+        if args.export:
+            Path(args.export).write_text(text)
+            print(f"Wrote usage export to {args.export} "
+                  f"({max(0, len(text.splitlines()) - 1)} rows).")
+        else:
+            sys.stdout.write(text)
+        return 0
     summary = usage.summary()
     by_provider = summary["by_provider"]
     for p in cfg.providers:  # show configured routes even with zero usage
@@ -245,6 +292,26 @@ def cmd_models(args: argparse.Namespace) -> int:
 
 def cmd_config(args: argparse.Namespace) -> int:
     cfg = _load(args)
+    if args.check:
+        problems: list[str] = []
+        if not cfg.providers:
+            problems.append("no providers configured")
+        for warning in cfg.warnings:
+            problems.append(f"warning: {warning}")
+        if args.json:
+            _emit_json({"ok": not problems, "problems": problems,
+                        "providers": [p.name for p in cfg.providers],
+                        "profile": cfg.profile})
+        elif problems:
+            print("Config check found problems:")
+            for problem in problems:
+                print(f"  - {problem}")
+        else:
+            print(f"Config OK: {len(cfg.providers)} provider(s), "
+                  f"budget ${cfg.monthly_budget_usd:.2f}, "
+                  f"max_steps {cfg.max_steps}"
+                  + (f", profile {cfg.profile}" if cfg.profile else "") + ".")
+        return 1 if problems else 0
     payload = cfg.to_public_dict()  # key_set booleans only, never key values
     if args.json:
         _emit_json(payload)
@@ -264,7 +331,39 @@ def cmd_config(args: argparse.Namespace) -> int:
 
 
 def cmd_sessions(args: argparse.Namespace) -> int:
-    sessions = SessionStore().list()
+    store = SessionStore()
+    if args.action == "show":
+        if not args.session_id:
+            print("error: sessions show needs a session id", file=sys.stderr)
+            return 2
+        session = store.load(args.session_id)
+        if args.json:
+            _emit_json(session.to_dict())
+            return 0
+        for m in session.messages:
+            print(f"{m['role']}: {m['content'][:500]}")
+        return 0
+    if args.action == "delete":
+        if not args.session_id:
+            print("error: sessions delete needs a session id", file=sys.stderr)
+            return 2
+        path = store.path_for(args.session_id)
+        if not path.is_file():
+            print(f"error: no such session: {args.session_id}",
+                  file=sys.stderr)
+            return 1
+        if not args.yes:
+            try:
+                answer = input(f"Delete session {args.session_id}? [y/N] ")
+            except EOFError:
+                answer = ""
+            if answer.strip().lower() not in ("y", "yes"):
+                print("Kept.")
+                return 0
+        path.unlink()
+        print(f"Deleted session {args.session_id}.")
+        return 0
+    sessions = store.list()
     if args.json:
         _emit_json({"sessions": sessions})
         return 0
@@ -280,8 +379,25 @@ def cmd_sessions(args: argparse.Namespace) -> int:
     return 0
 
 
+_COMPLETION_PATHS = {
+    "bash": Path.home() / ".local/share/bash-completion/completions/freeagent6",
+    "zsh": Path.home() / ".zsh/completions/_freeagent6",
+    "fish": Path.home() / ".config/fish/completions/freeagent6.fish",
+}
+
+
 def cmd_completions(args: argparse.Namespace) -> int:
-    sys.stdout.write(generate(args.shell))
+    script = generate(args.shell)
+    if args.install:
+        target = _COMPLETION_PATHS[args.shell]
+        target.parent.mkdir(parents=True, exist_ok=True)
+        target.write_text(script)
+        print(f"Installed {args.shell} completions to {target}.")
+        if args.shell == "zsh":
+            print("Ensure ~/.zsh/completions is in your fpath, then restart "
+                  "zsh or run compinit.")
+        return 0
+    sys.stdout.write(script)
     return 0
 
 
@@ -292,6 +408,33 @@ def cmd_scan(args: argparse.Namespace) -> int:
         print("\n".join(findings))
         return 1
     print("Secret scan clean: no API keys/tokens/env files found.")
+    return 0
+
+
+def cmd_init(args: argparse.Namespace) -> int:
+    report = init_project(args.path, force=args.force)
+    if args.json:
+        _emit_json({"ok": True, **report})
+        return 0
+    for rel in report["created"]:
+        print(f"  created {rel}")
+    for rel in report["skipped"]:
+        print(f"  kept existing {rel} (use --force to overwrite)")
+    print("Next: edit AGENTS.md, run `freeagent6 doctor`, then "
+          "`freeagent6 ask \"explain this project\"`.")
+    return 0
+
+
+def cmd_commit_msg(args: argparse.Namespace) -> int:
+    cfg = _load(args)
+    diff = git_diff(".", staged=not args.unstaged)
+    router = None if args.offline else Router(cfg)
+    message = generate_commit_message(diff, router=router)
+    if args.json:
+        _emit_json({"ok": True, "message": message,
+                    "staged": not args.unstaged})
+    else:
+        print(message)
     return 0
 
 
@@ -338,6 +481,8 @@ def build_parser() -> argparse.ArgumentParser:
                    help="resume/save this named session")
     p.add_argument("--dry-run", action="store_true",
                    help="show diffs; write nothing, run no shell commands")
+    p.add_argument("--stream", action="store_true",
+                   help="print tokens as they arrive (not with --json)")
     p.add_argument("--json", action="store_true", help="machine-readable output")
     _common(p)
     p.set_defaults(fn=cmd_ask)
@@ -355,6 +500,8 @@ def build_parser() -> argparse.ArgumentParser:
     p = sub.add_parser("doctor", help="check free routes and $0 runway")
     p.add_argument("--live", action="store_true",
                    help="also ping remote providers (Ollama is always pinged)")
+    p.add_argument("--fix", action="store_true",
+                   help="print fix suggestions and create local state dir")
     p.add_argument("--json", action="store_true", help="machine-readable output")
     _common(p)
     p.set_defaults(fn=cmd_doctor)
@@ -365,6 +512,12 @@ def build_parser() -> argparse.ArgumentParser:
 
     p = sub.add_parser("usage", help="spend, token and quota usage")
     p.add_argument("--json", action="store_true", help="machine-readable output")
+    p.add_argument("--format", choices=("text", "csv"), default="text",
+                   help="output format (csv = one row per recorded call)")
+    p.add_argument("--export", default=None, metavar="PATH",
+                   help="write CSV usage export to PATH")
+    p.add_argument("--month", default=None, metavar="YYYY-MM",
+                   help="limit CSV export to one month")
     _common(p)
     p.set_defaults(fn=cmd_usage)
 
@@ -376,16 +529,42 @@ def build_parser() -> argparse.ArgumentParser:
 
     p = sub.add_parser("config", help="show effective config (never key values)")
     p.add_argument("--json", action="store_true", help="machine-readable output")
+    p.add_argument("--check", action="store_true",
+                   help="validate config and exit non-zero on problems")
     _common(p)
     p.set_defaults(fn=cmd_config)
 
-    p = sub.add_parser("sessions", help="list saved conversation sessions")
+    p = sub.add_parser("sessions", help="list/show/delete saved sessions")
+    p.add_argument("action", nargs="?", choices=("list", "show", "delete"),
+                   default="list")
+    p.add_argument("session_id", nargs="?", default=None)
+    p.add_argument("--yes", action="store_true",
+                   help="skip delete confirmation")
     p.add_argument("--json", action="store_true", help="machine-readable output")
     p.set_defaults(fn=cmd_sessions)
 
-    p = sub.add_parser("completions", help="print shell completion script")
+    p = sub.add_parser("completions", help="print/install shell completions")
     p.add_argument("shell", choices=SHELLS)
+    p.add_argument("--install", action="store_true",
+                   help="write to the standard completion path for the shell")
     p.set_defaults(fn=cmd_completions)
+
+    p = sub.add_parser("init", help="scaffold freeagent6.json + AGENTS.md")
+    p.add_argument("path", nargs="?", default=".")
+    p.add_argument("--force", action="store_true",
+                   help="overwrite existing files")
+    p.add_argument("--json", action="store_true", help="machine-readable output")
+    p.set_defaults(fn=cmd_init)
+
+    p = sub.add_parser("commit-msg",
+                       help="generate a commit message from your diff")
+    p.add_argument("--unstaged", action="store_true",
+                   help="use unstaged instead of staged changes")
+    p.add_argument("--offline", action="store_true",
+                   help="local heuristic only; call no provider")
+    p.add_argument("--json", action="store_true", help="machine-readable output")
+    _common(p)
+    p.set_defaults(fn=cmd_commit_msg)
 
     p = sub.add_parser("scan-secrets", help="scan tree for leaked keys")
     p.add_argument("path", nargs="?", default=".")

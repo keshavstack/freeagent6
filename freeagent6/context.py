@@ -1,4 +1,4 @@
-"""Project context: .gitignore-aware file index (no external deps)."""
+"""Project context: .gitignore-aware file index + AGENTS.md instructions."""
 from __future__ import annotations
 
 import fnmatch
@@ -45,6 +45,7 @@ def index_project(root: str | Path = ".", max_files: int = 200) -> list[str]:
 
 def context_summary(root: str | Path = ".") -> str:
     files = index_project(root)
+    instructions = project_instructions(root)
     lines = [f"Project files ({len(files)}):"] + [f"  {f}" for f in files[:100]]
     try:
         diff = subprocess.run(["git", "diff", "--stat"], cwd=root, capture_output=True,
@@ -53,4 +54,29 @@ def context_summary(root: str | Path = ".") -> str:
             lines += ["", "Uncommitted changes:", diff[:2000]]
     except Exception:
         pass
+    if instructions:
+        lines += ["", instructions]
     return "\n".join(lines)
+
+
+# Project instruction files, in priority order. `freeagent6 init` creates
+# AGENTS.md; FREEAGENT6.md / .freeagent6/context.md are also honoured.
+CONTEXT_FILES = ("AGENTS.md", "FREEAGENT6.md", ".freeagent6/context.md")
+MAX_CONTEXT_CHARS = 12_000
+
+
+def project_instructions(root: str | Path = ".") -> str:
+    """Contents of the project's instruction file, capped; '' if none."""
+    root = Path(root)
+    for rel in CONTEXT_FILES:
+        f = root / rel
+        if f.is_file():
+            try:
+                text = f.read_text(errors="replace").strip()
+            except OSError:
+                continue
+            if text:
+                if len(text) > MAX_CONTEXT_CHARS:
+                    text = text[:MAX_CONTEXT_CHARS] + "\n[... truncated]"
+                return f"Project instructions ({rel}):\n{text}"
+    return ""

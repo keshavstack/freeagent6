@@ -1,6 +1,8 @@
 """Router: free-first fallback chain, quota tracker, hard budget guard, usage log."""
 from __future__ import annotations
 
+import csv
+import io
 import json
 import time
 from datetime import date
@@ -61,9 +63,17 @@ class UsageLog:
                 out.append(entry)
         return out
 
+    @staticmethod
+    def _num(value: Any, cast: Any = float) -> Any:
+        """Coerce a log field to a number; corrupt values count as 0."""
+        try:
+            return cast(value or 0)
+        except (TypeError, ValueError):
+            return cast(0)
+
     def month_spend(self, month: str | None = None) -> float:
         month = month or date.today().strftime("%Y-%m")
-        return sum(float(e.get("cost_usd", 0.0)) for e in self.entries()
+        return sum(self._num(e.get("cost_usd")) for e in self.entries()
                    if str(e.get("date", "")).startswith(month))
 
     def today_requests(self, provider: str) -> int:
@@ -85,9 +95,9 @@ class UsageLog:
             bucket = by_provider.setdefault(name, {
                 "requests": 0, "requests_today": 0, "input_tokens": 0,
                 "output_tokens": 0, "total_tokens": 0, "cost_usd": 0.0})
-            in_tok = int(e.get("input_tokens", 0) or 0)
-            out_tok = int(e.get("output_tokens", 0) or 0)
-            cost = float(e.get("cost_usd", 0.0) or 0.0)
+            in_tok = self._num(e.get("input_tokens"), int)
+            out_tok = self._num(e.get("output_tokens"), int)
+            cost = self._num(e.get("cost_usd"))
             for target in (bucket, totals):
                 target["requests"] += 1
                 target["input_tokens"] += in_tok
@@ -99,6 +109,23 @@ class UsageLog:
         return {"month": month, **totals,
                 "estimated_cost_usd": totals["cost_usd"],
                 "by_provider": by_provider}
+
+    def export_csv(self, month: str | None = None) -> str:
+        """Usage entries as CSV (all months, or one YYYY-MM month)."""
+        buf = io.StringIO()
+        writer = csv.writer(buf)
+        writer.writerow(["date", "provider", "model", "input_tokens",
+                         "output_tokens", "total_tokens", "cost_usd"])
+        for e in self.entries():
+            if month and not str(e.get("date", "")).startswith(month):
+                continue
+            writer.writerow([e.get("date", ""), e.get("provider", ""),
+                             e.get("model", ""),
+                             self._num(e.get("input_tokens"), int),
+                             self._num(e.get("output_tokens"), int),
+                             self._num(e.get("total_tokens"), int),
+                             self._num(e.get("cost_usd"))])
+        return buf.getvalue()
 
 
 # Known free daily request caps (Dec 2026, docs/RESEARCH.md). None = unpublished/local.

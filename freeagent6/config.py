@@ -21,6 +21,7 @@ environment variable; profile keys override the top-level keys.
 from __future__ import annotations
 
 import json
+import math
 import os
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -98,6 +99,92 @@ _PROVIDER_FIELDS = ("kind", "base_url", "model", "key_env", "free", "signup", "n
                     "price_per_mtok")
 
 
+KNOWN_KEYS = {"providers", "monthly_budget_usd", "max_steps", "usage_log",
+              "quota_file", "provider_overrides", "profiles"}
+_PROFILE_KEYS = KNOWN_KEYS - {"profiles"}
+
+
+def _check_keys(data: dict[str, Any], allowed: set[str], where: str) -> None:
+    unknown = sorted(set(data) - allowed)
+    if unknown:
+        raise ValueError(
+            f"unknown config key(s) in {where}: {', '.join(unknown)} "
+            f"(known: {', '.join(sorted(allowed))}). Check for typos.")
+
+
+def _as_budget(value: Any, where: str) -> float:
+    if isinstance(value, bool) or not isinstance(value, (int, float, str)):
+        raise ValueError(f"{where} must be a number, got {type(value).__name__}")
+    try:
+        budget = float(value)
+    except (TypeError, ValueError) as e:
+        raise ValueError(f"{where} must be a number, got {value!r}") from e
+    if not math.isfinite(budget) or budget < 0:
+        raise ValueError(f"{where} must be finite and >= 0, got {value!r}")
+    return budget
+
+
+def _as_max_steps(value: Any) -> int:
+    if isinstance(value, bool) or not isinstance(value, int):
+        raise ValueError(f"max_steps must be an integer, got {value!r}")
+    if not 1 <= value <= 1000:
+        raise ValueError(f"max_steps must be between 1 and 1000, got {value}")
+    return value
+
+
+def validate_config_data(data: dict[str, Any]) -> list[str]:
+    """Validate raw config dict; return human-readable warnings (raise on errors)."""
+    _check_keys(data, KNOWN_KEYS, "config")
+    warnings: list[str] = []
+    order = data.get("providers", DEFAULT_ORDER)
+    if not isinstance(order, list) or not all(isinstance(n, str) for n in order):
+        raise ValueError("config 'providers' must be a list of provider names")
+    if not order:
+        raise ValueError("config 'providers' must not be empty")
+    if len(set(order)) != len(order):
+        warnings.append("duplicate providers in 'providers' list")
+    overrides = data.get("provider_overrides", {})
+    if overrides is None:
+        overrides = {}
+    if not isinstance(overrides, dict):
+        raise ValueError("config 'provider_overrides' must be an object")
+    for name, spec in overrides.items():
+        if not isinstance(spec, dict):
+            raise ValueError(f"provider_overrides[{name!r}] must be an object")
+        unknown = sorted(set(spec) - set(_PROVIDER_FIELDS))
+        if unknown:
+            raise ValueError(
+                f"unknown field(s) for provider {name!r}: {', '.join(unknown)} "
+                f"(known: {', '.join(_PROVIDER_FIELDS)})")
+    for name in order:
+        if name not in PRESETS:
+            spec = overrides.get(name, {})
+            missing = [f for f in ("kind", "base_url", "model") if not spec.get(f)]
+            if missing:
+                raise ValueError(
+                    f"unknown provider {name!r}: known providers are "
+                    f"{', '.join(DEFAULT_ORDER)}; a custom provider must define "
+                    f"{', '.join(missing)} under provider_overrides")
+    if "monthly_budget_usd" in data:
+        _as_budget(data["monthly_budget_usd"], "monthly_budget_usd")
+    if "max_steps" in data:
+        _as_max_steps(data["max_steps"])
+    for key in ("usage_log", "quota_file"):
+        if key in data and not isinstance(data[key], str):
+            raise ValueError(f"config {key!r} must be a string path")
+    profiles = data.get("profiles", {})
+    if profiles is None:
+        profiles = {}
+    if not isinstance(profiles, dict):
+        raise ValueError("config 'profiles' must be an object")
+    for pname, spec in profiles.items():
+        if not isinstance(spec, dict):
+            raise ValueError(f"profile {pname!r} must be an object")
+        _check_keys(spec, _PROFILE_KEYS, f"profile {pname!r}")
+    return warnings
+
+
+
 @dataclass
 class Provider:
     name: str
@@ -145,6 +232,7 @@ class Config:
     quota_file: str = ".freeagent6/quota.json"
     profile: str | None = None
     profiles: list[str] = field(default_factory=list)  # available profile names
+    warnings: list[str] = field(default_factory=list)
 
     def to_public_dict(self) -> dict[str, Any]:
         """Effective config for `freeagent6 config`; never prints key values."""
@@ -154,6 +242,7 @@ class Config:
             "monthly_budget_usd": self.monthly_budget_usd,
             "max_steps": self.max_steps,
             "usage_log": self.usage_log,
+            "warnings": list(self.warnings),
             "providers": [p.to_public_dict() for p in self.providers],
         }
 
@@ -175,9 +264,8 @@ class Config:
                     raise ValueError(f"config {cand} must contain a JSON object")
                 break
 
+        warnings = validate_config_data(data)
         profiles: dict[str, Any] = data.get("profiles", {}) or {}
-        if not isinstance(profiles, dict):
-            raise ValueError("config 'profiles' must be an object")
         chosen = profile or os.environ.get("FREEAGENT6_PROFILE") or None
         if chosen is not None:
             if chosen not in profiles:
@@ -197,24 +285,27 @@ class Config:
                 for name in set(base_over) | set(prof_over)
             }
             data = merged
+            warnings += validate_config_data(
+                {k: v for k, v in data.items() if k != "profiles"})
 
         order = data.get("providers", DEFAULT_ORDER)
         overrides: dict[str, Any] = data.get("provider_overrides", {}) or {}
         providers: list[Provider] = []
         for name in order:
-            if name not in PRESETS and name not in overrides:
-                continue
             spec = {**PRESETS.get(name, {}), **overrides.get(name, {})}
             providers.append(Provider(name=name, **{
                 k: spec[k] for k in _PROVIDER_FIELDS if k in spec}))
-        budget = float(os.environ.get("FREEAGENT6_MONTHLY_BUDGET_USD",
-                                      data.get("monthly_budget_usd", 0.0)))
+        env_budget = os.environ.get("FREEAGENT6_MONTHLY_BUDGET_USD")
+        budget = _as_budget(env_budget, "FREEAGENT6_MONTHLY_BUDGET_USD") \
+            if env_budget is not None else _as_budget(
+                data.get("monthly_budget_usd", 0.0), "monthly_budget_usd")
         return cls(
             providers=providers,
             monthly_budget_usd=budget,
-            max_steps=int(data.get("max_steps", 25)),
+            max_steps=_as_max_steps(data.get("max_steps", 25)),
             usage_log=str(data.get("usage_log", ".freeagent6/usage.jsonl")),
             quota_file=str(data.get("quota_file", ".freeagent6/quota.json")),
             profile=chosen,
             profiles=sorted(profiles),
+            warnings=warnings,
         )

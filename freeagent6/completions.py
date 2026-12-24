@@ -9,17 +9,21 @@ from __future__ import annotations
 GLOBAL_FLAGS = ["--version", "--config", "--profile", "--help"]
 
 COMMAND_FLAGS: dict[str, list[str]] = {
-    "ask": ["--yes", "--session", "--dry-run", "--json", "--config",
+    "ask": ["--yes", "--session", "--dry-run", "--stream", "--json", "--config",
             "--profile", "--help"],
     "chat": ["--yes", "--session", "--dry-run", "--config", "--profile",
              "--help"],
-    "doctor": ["--live", "--json", "--config", "--profile", "--help"],
+    "doctor": ["--live", "--fix", "--json", "--config", "--profile", "--help"],
     "setup": ["--non-interactive", "--help"],
-    "usage": ["--json", "--config", "--profile", "--help"],
+    "usage": ["--json", "--format", "--export", "--month", "--config",
+              "--profile", "--help"],
     "models": ["--provider", "--json", "--config", "--profile", "--help"],
-    "config": ["--json", "--config", "--profile", "--help"],
-    "sessions": ["--json", "--help"],
-    "completions": ["--help"],
+    "config": ["--json", "--check", "--config", "--profile", "--help"],
+    "sessions": ["--yes", "--json", "--help"],
+    "completions": ["--install", "--help"],
+    "init": ["--force", "--json", "--help"],
+    "commit-msg": ["--unstaged", "--offline", "--json", "--config",
+                   "--profile", "--help"],
     "scan-secrets": ["--help"],
     "demo": ["--help"],
 }

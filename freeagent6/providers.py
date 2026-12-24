@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import json
 import math
+import time
 import urllib.error
 import urllib.request
 from dataclasses import dataclass
@@ -170,9 +171,16 @@ class OpenAICompat:
                 on_token(delta)
             return Reply(text, self.p.name, self.p.model,
                          estimate_tokens(messages), estimate_tokens(text))
-        body = json.loads(resp.read())
-        text = body["choices"][0]["message"]["content"] or ""
-        usage = body.get("usage", {})
+        try:
+            body = json.loads(resp.read())
+            text = body["choices"][0]["message"]["content"] or ""
+        except (json.JSONDecodeError, KeyError, IndexError, TypeError) as e:
+            raise ProviderError(
+                f"malformed response from {self.p.name}: {e}",
+                status=None, provider=self.p.name) from e
+        if not isinstance(text, str):
+            text = str(text)
+        usage = body.get("usage", {}) if isinstance(body, dict) else {}
         return Reply(text, self.p.name, self.p.model,
                      usage.get("prompt_tokens", estimate_tokens(messages)),
                      usage.get("completion_tokens", estimate_tokens(text)))
@@ -199,8 +207,13 @@ class Ollama:
                 on_token(delta)
             return Reply(text, self.p.name, self.p.model,
                          estimate_tokens(messages), estimate_tokens(text))
-        body = json.loads(resp.read())
-        text = body.get("message", {}).get("content", "")
+        try:
+            body = json.loads(resp.read())
+        except json.JSONDecodeError as e:
+            raise ProviderError(f"malformed response from ollama: {e}",
+                                status=None, provider=self.p.name) from e
+        text = body.get("message", {}).get("content", "") \
+            if isinstance(body, dict) else ""
         return Reply(text, self.p.name, self.p.model,
                      body.get("prompt_eval_count", estimate_tokens(messages)),
                      body.get("eval_count", estimate_tokens(text)))
@@ -229,7 +242,11 @@ class Anthropic:
         if system:
             payload["system"] = system
         resp = _post(f"{self.p.base_url}/v1/messages", payload, headers)
-        body = json.loads(resp.read())
+        try:
+            body = json.loads(resp.read())
+        except json.JSONDecodeError as e:
+            raise ProviderError(f"malformed response from anthropic: {e}",
+                                status=None, provider=self.p.name) from e
         text = "".join(b.get("text", "") for b in body.get("content", []))
         if on_token:
             on_token(text)
@@ -317,16 +334,19 @@ def health(provider: Provider, live: bool = False,
     elif provider.api_key:
         headers = {"Authorization": f"Bearer {provider.api_key}"}
     req = urllib.request.Request(_health_url(provider), headers=headers)
+    started = time.perf_counter()
     try:
         with open_fn(req, timeout=3) as resp:
             status = int(getattr(resp, "status", 200))
     except urllib.error.HTTPError as e:
         status = e.code
     except Exception as e:  # connection refused, DNS, timeout, injected fakes
+        result["latency_ms"] = round((time.perf_counter() - started) * 1000, 1)
         result["status"] = "unreachable"
         result["detail"] = f"connection failed: {e}"
         result["hint"] = hint_for_error(None, provider, str(e))
         return result
+    result["latency_ms"] = round((time.perf_counter() - started) * 1000, 1)
     if status == 200:
         result["status"] = "running" if provider.kind == "ollama" else "ok"
         result["detail"] = "reachable" if provider.kind == "ollama" else "live check passed"
