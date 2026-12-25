@@ -95,11 +95,17 @@ class SessionStore:
                 isinstance(m, dict) and "role" in m and "content" in m
                 for m in messages):
             raise ValueError(f"corrupt session file {path}: bad messages")
+        def _ts(key: str) -> float:
+            try:
+                return float(data.get(key, 0.0))
+            except (TypeError, ValueError):
+                return 0.0  # corrupt timestamp: keep the messages usable
+
         return Session(id=str(data.get("id", session_id)),
                        messages=[{"role": str(m["role"]),
                                   "content": str(m["content"])} for m in messages],
-                       created_at=float(data.get("created_at", 0.0)),
-                       updated_at=float(data.get("updated_at", 0.0)))
+                       created_at=_ts("created_at"),
+                       updated_at=_ts("updated_at"))
 
     def list(self) -> list[dict[str, Any]]:
         """Session summaries, most recently updated first."""

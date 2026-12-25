@@ -7,8 +7,21 @@ breaking CLI/config changes bump the minor version and are called out here).
 
 ## [Unreleased]
 
+### Added
+
+- `freeagent6 explain <file> [--focus TEXT] [--json]`: plain-language
+  tour of a file through the normal free-first router; read-only,
+  truncates files over 200 KB with a note.
+- Bounded retry with exponential backoff + jitter for transient
+  provider failures (408/409/425/500/502/503/504) on free routes.
+  Rate limits (429) still fall back immediately, paid routes are
+  never retried, and streaming never retries after tokens were
+  emitted, so output is never duplicated.
+
 ### Fixed
 
+- Session files with corrupt (non-numeric) timestamps no longer crash
+  loading; messages stay usable and the timestamp reads as 0.
 - CI: ruff-clean codebase (import sorting, line length, nested-`with`,
   exception chaining) and mypy-clean dispatch/client factories.
 - `install.sh` test no longer fails when the executable bit was stripped

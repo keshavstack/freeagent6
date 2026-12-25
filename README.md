@@ -248,6 +248,7 @@ flags for your version. The essentials:
 | `freeagent6 chat --session <name>` | Start or resume a named persistent session |
 | `freeagent6 init` | Scaffold `freeagent6.json` + `AGENTS.md` in a project |
 | `freeagent6 commit-msg` | Commit message from your staged diff (offline fallback) |
+| `freeagent6 explain <file> [--focus X]` | Plain-language tour of a file |
 | `freeagent6 sessions [show\|delete]` | List, inspect, or delete saved sessions |
 | `freeagent6 doctor` | Which routes are ready, budget, $0 runway |
 | `freeagent6 doctor --live` | As above, plus live provider health probes |

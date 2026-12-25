@@ -4,6 +4,7 @@ from __future__ import annotations
 import csv
 import io
 import json
+import random
 import time
 from collections.abc import Callable
 from datetime import date
@@ -150,13 +151,54 @@ class Router:
     called. Paid calls also hard-stop once recorded month spend reaches budget.
     """
 
+    #: Transient statuses worth retrying on the SAME free provider.
+    #: 429 is excluded: rate limits fall back to the next route instead.
+    RETRY_STATUSES = frozenset({408, 409, 425, 500, 502, 503, 504})
+    MAX_RETRIES = 2          # extra attempts after the first
+    BASE_DELAY_S = 0.5       # doubles each retry, plus jitter
+
     def __init__(self, config: Config,
                  client_factory: Callable[[Provider], ChatClient] = make_client,
-                 usage: UsageLog | None = None) -> None:
+                 usage: UsageLog | None = None,
+                 sleep: Callable[[float], None] = time.sleep,
+                 jitter: Callable[[], float] = random.random) -> None:
         self.config = config
         self.factory = client_factory
         self.usage = usage or UsageLog(config.usage_log)
+        self._sleep = sleep
+        self._jitter = jitter
         self._clients: dict[str, ChatClient] = {}
+
+    def _chat_with_retry(self, p: Provider, messages: list[Message],
+                         on_token: OnToken | None) -> Reply:
+        """Call one provider, retrying transient failures on free routes.
+
+        Bounded exponential backoff with jitter. Paid routes are never
+        retried (a retry must not become unexpected spend), 429 falls
+        back immediately, and streaming retries only before any token
+        has been emitted so output is never duplicated.
+        """
+        emitted = False
+
+        def tracking_token(tok: str) -> None:
+            nonlocal emitted
+            emitted = True
+            if on_token is not None:
+                on_token(tok)
+
+        attempt = 0
+        while True:
+            try:
+                return self._client(p).chat(
+                    messages,
+                    on_token=tracking_token if on_token is not None else None)
+            except ProviderError as e:
+                attempt += 1
+                if (not p.free or emitted or attempt > self.MAX_RETRIES
+                        or e.status not in self.RETRY_STATUSES):
+                    raise
+                delay = self.BASE_DELAY_S * (2 ** (attempt - 1))
+                self._sleep(delay + self._jitter() * delay * 0.5)
 
     def _client(self, p: Provider) -> ChatClient:
         if p.name not in self._clients:
@@ -196,7 +238,7 @@ class Router:
                     add_hint(hint_for_error(429, p))
                 continue
             try:
-                reply = self._client(p).chat(messages, on_token=on_token)
+                reply = self._chat_with_retry(p, messages, on_token)
             except ProviderError as e:
                 errors.append(f"{p.name}: {e}")
                 add_hint(hint_for_error(e.status, p, str(e)))

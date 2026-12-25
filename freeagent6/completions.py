@@ -24,6 +24,7 @@ COMMAND_FLAGS: dict[str, list[str]] = {
     "init": ["--force", "--json", "--help"],
     "commit-msg": ["--unstaged", "--offline", "--json", "--config",
                    "--profile", "--help"],
+    "explain": ["--focus", "--json", "--config", "--profile", "--help"],
     "scan-secrets": ["--help"],
     "demo": ["--help"],
 }

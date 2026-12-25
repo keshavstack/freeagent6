@@ -437,6 +437,55 @@ def cmd_commit_msg(args: argparse.Namespace) -> int:
     return 0
 
 
+EXPLAIN_MAX_BYTES = 200_000
+
+
+def build_explain_prompt(path: str, content: str,
+                         focus: str | None = None) -> list[Message]:
+    """Messages for `explain`: file content in, plain-language tour out."""
+    ask = (f"Explain the file `{path}` for a developer seeing it first "
+           "time: what it does, its main parts, how data flows through "
+           "it, and anything surprising or risky. Be concrete and brief.")
+    if focus:
+        ask += f" Focus especially on: {focus}"
+    return [
+        {"role": "system",
+         "content": "You are a senior engineer explaining code clearly."},
+        {"role": "user", "content": f"{ask}\n\n```\n{content}\n```"},
+    ]
+
+
+def cmd_explain(args: argparse.Namespace) -> int:
+    cfg = _load(args)
+    path = Path(args.file)
+    if not path.is_file():
+        print(f"error: no such file: {args.file}", file=sys.stderr)
+        return 1
+    raw = path.read_bytes()
+    truncated = len(raw) > EXPLAIN_MAX_BYTES
+    content = raw[:EXPLAIN_MAX_BYTES].decode("utf-8", errors="replace")
+    messages = build_explain_prompt(args.file, content, args.focus)
+    try:
+        reply = Router(cfg).chat(messages)
+    except (AllProvidersFailed, BudgetExceeded) as e:
+        if args.json:
+            _emit_json({"ok": False, "error": str(e),
+                        "hints": getattr(e, "hints", [])})
+        else:
+            print(f"error: {e}", file=sys.stderr)
+        return 1
+    if args.json:
+        _emit_json({"ok": True, "file": args.file, "truncated": truncated,
+                    "provider": reply.provider, "model": reply.model,
+                    "explanation": reply.text})
+    else:
+        if truncated:
+            print(f"(note: {args.file} truncated to "
+                  f"{EXPLAIN_MAX_BYTES} bytes)", file=sys.stderr)
+        print(reply.text)
+    return 0
+
+
 def cmd_demo(args: argparse.Namespace) -> int:
     """Offline demo with a mock provider — no key, no network."""
     script = [
@@ -565,6 +614,14 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--json", action="store_true", help="machine-readable output")
     _common(p)
     p.set_defaults(fn=cmd_commit_msg)
+
+    p = sub.add_parser("explain", help="explain a file in plain language")
+    p.add_argument("file", help="path to the file to explain")
+    p.add_argument("--focus", default=None,
+                   help="aspect to focus on, e.g. 'error handling'")
+    p.add_argument("--json", action="store_true", help="machine-readable output")
+    _common(p)
+    p.set_defaults(fn=cmd_explain)
 
     p = sub.add_parser("scan-secrets", help="scan tree for leaked keys")
     p.add_argument("path", nargs="?", default=".")

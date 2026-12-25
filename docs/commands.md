@@ -30,6 +30,12 @@ if no provider answers — or with `--offline` — a deterministic local
 heuristic writes the message instead, so it always works at $0.
 Supports `--json`. It only prints the message; it never commits.
 
+### `explain <file> [--focus TEXT] [--json]`
+Plain-language tour of one file: what it does, its main parts, data
+flow, and anything surprising or risky. `--focus` narrows the tour
+(e.g. `--focus "error handling"`). Files over 200 KB are truncated
+with a note. Read-only: `explain` never edits the file.
+
 ## Diagnostics and configuration
 
 ### `doctor [--live] [--fix] [--json]`
