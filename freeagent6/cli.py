@@ -1,5 +1,6 @@
-"""FreeAgent6 CLI: ask, chat, init, commit-msg, doctor, setup, usage, models,
-config, sessions, completions, scan-secrets, demo. Stdlib only."""
+"""FreeAgent6 CLI: ask, chat, review, test, explain, init, commit-msg,
+doctor, setup, usage, models, config, sessions, completions,
+scan-secrets, demo. Stdlib only."""
 from __future__ import annotations
 
 import argparse
@@ -12,11 +13,18 @@ from . import __version__
 from .agent import Agent
 from .completions import SHELLS, generate
 from .config import FREE_MODELS, Config
-from .project import generate_commit_message, git_diff, init_project
+from .project import (
+    generate_commit_message,
+    git_diff,
+    init_project,
+    load_context_files,
+    review_diff,
+    run_tests,
+)
 from .providers import Message, MockProvider, health
 from .router import DAILY_CAPS, AllProvidersFailed, BudgetExceeded, Router, UsageLog
 from .secrets import scan_tree
-from .sessions import SessionStore
+from .sessions import SessionStore, export_session, import_session, prune_sessions
 from .tools import Tools
 
 
@@ -40,6 +48,14 @@ def _make_agent(args: argparse.Namespace, cfg: Config) -> tuple[Agent, SessionSt
         store = SessionStore()
         if store.exists(session_id):
             initial = store.load(session_id).messages
+    patterns = getattr(args, "context", None) or []
+    if patterns:
+        ctx = load_context_files(patterns)
+        note = {"role": "user", "content":
+                "Context files the user attached:\n\n" + ctx["text"]}
+        initial = [note, *(initial or [])]
+        print(f"[context: {len(ctx['files'])} file(s), "
+              f"{ctx['chars']} chars]", file=sys.stderr)
     tools = Tools(".", auto_approve=getattr(args, "yes", False),
                   dry_run=getattr(args, "dry_run", False))
     agent = Agent(Router(cfg), tools, max_steps=cfg.max_steps,
@@ -237,7 +253,19 @@ def cmd_usage(args: argparse.Namespace) -> int:
         else:
             sys.stdout.write(text)
         return 0
-    summary = usage.summary()
+    if args.days:
+        rows = usage.daily(args.days)
+        if args.json:
+            _emit_json({"days": rows, "profile": cfg.profile})
+            return 0
+        print(f"Last {args.days} day(s):")
+        for row in rows:
+            bar = "#" * min(40, row["requests"])
+            print(f"  {row['date']}  {row['requests']:>4} req  "
+                  f"{row['total_tokens']:>8} tok  "
+                  f"${row['cost_usd']:.4f}  {bar}")
+        return 0
+    summary = usage.summary(month=args.month)
     by_provider = summary["by_provider"]
     for p in cfg.providers:  # show configured routes even with zero usage
         by_provider.setdefault(p.name, {
@@ -291,6 +319,19 @@ def cmd_models(args: argparse.Namespace) -> int:
 
 def cmd_config(args: argparse.Namespace) -> int:
     cfg = _load(args)
+    if args.profiles:
+        payload = {"active": cfg.profile, "profiles": cfg.profiles}
+        if args.json:
+            _emit_json(payload)
+        elif cfg.profiles:
+            for name in cfg.profiles:
+                marker = "*" if name == cfg.profile else " "
+                print(f"  {marker} {name}")
+        else:
+            print("No profiles defined (add a 'profiles' object to "
+                  "freeagent6.json; `freeagent6 init` creates offline + "
+                  "free-cloud).")
+        return 0
     if args.check:
         problems: list[str] = []
         if not cfg.providers:
@@ -362,6 +403,47 @@ def cmd_sessions(args: argparse.Namespace) -> int:
         path.unlink()
         print(f"Deleted session {args.session_id}.")
         return 0
+    if args.action == "export":
+        if not args.session_id:
+            print("error: sessions export needs a session id",
+                  file=sys.stderr)
+            return 2
+        payload = export_session(store, args.session_id)
+        text = json.dumps(payload, indent=2) + "\n"
+        if args.output:
+            Path(args.output).write_text(text)
+            print(f"Exported session {args.session_id} to {args.output} "
+                  "(messages only, no keys).")
+        else:
+            print(text, end="")
+        return 0
+    if args.action == "import":
+        if not args.session_id:
+            print("error: sessions import needs a file path",
+                  file=sys.stderr)
+            return 2
+        try:
+            payload = json.loads(Path(args.session_id).read_text())
+        except (OSError, json.JSONDecodeError) as e:
+            print(f"error: cannot read session export: {e}",
+                  file=sys.stderr)
+            return 1
+        session = import_session(store, payload, new_id=args.as_id,
+                                 overwrite=args.force)
+        print(f"Imported session {session.id} "
+              f"({len(session.messages)} messages). Resume with: "
+              f"freeagent6 chat --session {session.id}")
+        return 0
+    if args.action == "prune":
+        removed = prune_sessions(store, keep=args.keep)
+        if args.json:
+            _emit_json({"removed": removed, "kept": args.keep})
+        elif removed:
+            print(f"Pruned {len(removed)} session(s): "
+                  + ", ".join(removed))
+        else:
+            print("Nothing to prune.")
+        return 0
     sessions = store.list()
     if args.json:
         _emit_json({"sessions": sessions})
@@ -372,7 +454,8 @@ def cmd_sessions(args: argparse.Namespace) -> int:
         return 0
     print("Saved sessions (most recent first):")
     for s in sessions:
-        print(f"  {s['id']:<24} {s['messages']:>3} messages  {s['title']}")
+        print(f"  {s['id']:<24} {s['messages']:>3} messages  "
+              f"{s.get('chars', 0):>7} chars  {s['title']}")
     print("\nResume with: freeagent6 ask --session <id> \"...\" "
           "or freeagent6 chat --session <id>")
     return 0
@@ -486,6 +569,50 @@ def cmd_explain(args: argparse.Namespace) -> int:
     return 0
 
 
+def cmd_review(args: argparse.Namespace) -> int:
+    cfg = _load(args)
+    diff = git_diff(".", staged=not args.unstaged)
+    router = None if args.offline else Router(cfg)
+    result = review_diff(diff, router=router)
+    if args.json:
+        _emit_json({"ok": True, **result})
+    else:
+        stats = result["stats"]
+        print(f"Review: {stats['files_changed']} file(s), "
+              f"+{stats['added']}/-{stats['removed']} lines")
+        if result["findings"]:
+            for f in result["findings"]:
+                where = f" {f['file']}" if f["file"] else ""
+                print(f"  [{f['severity']}]{where}: {f['message']}")
+                if f.get("line"):
+                    print(f"      {f['line']}")
+        else:
+            print("  Offline checks: clean.")
+        if result["ai_review"]:
+            print(f"\nAI review ({result.get('provider')}/"
+                  f"{result.get('model')}):\n{result['ai_review']}")
+        elif not args.offline:
+            print("\n(no provider answered; offline findings above "
+                  "still stand — run `freeagent6 doctor`)")
+    errors = sum(1 for f in result["findings"]
+                 if f["severity"] == "error")
+    return 1 if errors and args.strict else 0
+
+
+def cmd_test(args: argparse.Namespace) -> int:
+    result = run_tests(".", command=args.command, timeout=args.timeout)
+    if args.json:
+        _emit_json({"ok": result["passed"], **result})
+    else:
+        print(f"$ {' '.join(result['command'])}")
+        if result["output_tail"]:
+            print(result["output_tail"])
+        print(f"{'PASSED' if result['passed'] else 'FAILED'} "
+              f"(exit {result['exit_code']}, {result['duration_s']}s)")
+    return 0 if result["passed"] else 1
+
+
+
 def cmd_demo(args: argparse.Namespace) -> int:
     """Offline demo with a mock provider — no key, no network."""
     script = [
@@ -530,6 +657,9 @@ def build_parser() -> argparse.ArgumentParser:
                    help="resume/save this named session")
     p.add_argument("--dry-run", action="store_true",
                    help="show diffs; write nothing, run no shell commands")
+    p.add_argument("--context", action="append", default=[],
+                   metavar="GLOB",
+                   help="attach matching files as context (repeatable)")
     p.add_argument("--stream", action="store_true",
                    help="print tokens as they arrive (not with --json)")
     p.add_argument("--json", action="store_true", help="machine-readable output")
@@ -543,6 +673,9 @@ def build_parser() -> argparse.ArgumentParser:
                    help="resume/save this named session")
     p.add_argument("--dry-run", action="store_true",
                    help="show diffs; write nothing, run no shell commands")
+    p.add_argument("--context", action="append", default=[],
+                   metavar="GLOB",
+                   help="attach matching files as context (repeatable)")
     _common(p)
     p.set_defaults(fn=cmd_chat)
 
@@ -566,7 +699,9 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--export", default=None, metavar="PATH",
                    help="write CSV usage export to PATH")
     p.add_argument("--month", default=None, metavar="YYYY-MM",
-                   help="limit CSV export to one month")
+                   help="limit to one month (YYYY-MM)")
+    p.add_argument("--days", type=int, default=0, metavar="N",
+                   help="show per-day dashboard for the last N days")
     _common(p)
     p.set_defaults(fn=cmd_usage)
 
@@ -580,15 +715,30 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--json", action="store_true", help="machine-readable output")
     p.add_argument("--check", action="store_true",
                    help="validate config and exit non-zero on problems")
+    p.add_argument("--profiles", action="store_true",
+                   help="list config profiles (active marked *)")
     _common(p)
     p.set_defaults(fn=cmd_config)
 
-    p = sub.add_parser("sessions", help="list/show/delete saved sessions")
-    p.add_argument("action", nargs="?", choices=("list", "show", "delete"),
+    p = sub.add_parser(
+        "sessions",
+        help="list/show/delete/export/import/prune saved sessions")
+    p.add_argument("action", nargs="?",
+                   choices=("list", "show", "delete", "export", "import",
+                            "prune"),
                    default="list")
-    p.add_argument("session_id", nargs="?", default=None)
+    p.add_argument("session_id", nargs="?", default=None,
+                   help="session id (or export file path for import)")
     p.add_argument("--yes", action="store_true",
                    help="skip delete confirmation")
+    p.add_argument("--output", default=None,
+                   help="export: write to this file instead of stdout")
+    p.add_argument("--as", dest="as_id", default=None,
+                   help="import: store under this session id")
+    p.add_argument("--force", action="store_true",
+                   help="import: overwrite an existing session")
+    p.add_argument("--keep", type=int, default=10,
+                   help="prune: sessions to keep (most recent)")
     p.add_argument("--json", action="store_true", help="machine-readable output")
     p.set_defaults(fn=cmd_sessions)
 
@@ -622,6 +772,25 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--json", action="store_true", help="machine-readable output")
     _common(p)
     p.set_defaults(fn=cmd_explain)
+
+    p = sub.add_parser("review", help="review your diff (offline + AI)")
+    p.add_argument("--unstaged", action="store_true",
+                   help="review unstaged instead of staged changes")
+    p.add_argument("--offline", action="store_true",
+                   help="local checks only; call no provider")
+    p.add_argument("--strict", action="store_true",
+                   help="exit non-zero if error-severity findings exist")
+    p.add_argument("--json", action="store_true", help="machine-readable output")
+    _common(p)
+    p.set_defaults(fn=cmd_review)
+
+    p = sub.add_parser("test", help="detect and run this project's tests")
+    p.add_argument("--command", default=None,
+                   help='override detected command, e.g. "pytest -q"')
+    p.add_argument("--timeout", type=int, default=600,
+                   help="seconds before giving up (default 600)")
+    p.add_argument("--json", action="store_true", help="machine-readable output")
+    p.set_defaults(fn=cmd_test)
 
     p = sub.add_parser("scan-secrets", help="scan tree for leaked keys")
     p.add_argument("path", nargs="?", default=".")

@@ -10,7 +10,8 @@ One-shot agent task in the current project.
 Flags: `--yes` (auto-approve writes/commands), `--session NAME`
 (resume/save a named session), `--dry-run` (show diffs, change nothing),
 `--stream` (print tokens as they arrive; cannot combine with `--json`),
-`--json`.
+`--context GLOB` (repeatable; attach matching files, capped at
+20 files / 60 KB), `--json`.
 
 ### `chat`
 Interactive session. Same flags as `ask` minus `--stream`/`--json`.
@@ -36,6 +37,29 @@ flow, and anything surprising or risky. `--focus` narrows the tour
 (e.g. `--focus "error handling"`). Files over 200 KB are truncated
 with a note. Read-only: `explain` never edits the file.
 
+### `review [--unstaged] [--offline] [--strict] [--json]`
+Review your staged diff (or `--unstaged`) before committing.
+Deterministic offline checks always run — debug output, TODO
+markers, hard-coded credential patterns, dynamic-code/shell
+execution, secret-looking files, code changed without tests,
+oversized changes — and an AI review via the free-first router is
+added when a provider answers (`--offline` skips it). `--strict`
+exits non-zero on error-severity findings, for CI hooks.
+
+### `test [--command CMD] [--timeout N] [--json]`
+Detect and run this project's tests: unittest (`tests/test_*.py`),
+pytest, `npm test`, `cargo test`, `go test ./...`, or `make test`.
+Prints the output tail and a pass/fail line; exit code mirrors the
+test run. `--command` overrides detection.
+
+### `sessions [list|show|delete|export|import|prune]`
+Persistent named sessions. `export <id> [--output FILE]` writes a
+portable JSON file (messages only — never keys or config);
+`import <file> [--as ID] [--force]` restores it on any machine and
+refuses to overwrite an existing session without `--force`.
+`prune --keep N` deletes all but the N most recently updated
+sessions. `list` shows message and character counts.
+
 ## Diagnostics and configuration
 
 ### `doctor [--live] [--fix] [--json]`
@@ -58,7 +82,7 @@ unknown providers, negative budgets, out-of-range `max_steps` — and
 exits non-zero with a clear message on problems. The same validation
 runs on every command.
 
-### `usage [--json] [--format csv] [--export PATH] [--month YYYY-MM]`
+### `usage [--days N] [--json] [--format csv] [--export PATH] [--month YYYY-MM]`
 Token usage, cost estimates, and quota state for the current month.
 `--format csv` prints one row per recorded call; `--export PATH`
 writes that CSV to a file.

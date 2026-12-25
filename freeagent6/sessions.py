@@ -49,6 +49,8 @@ class Session:
                            if m.get("role") == "user"), "")
         return {"id": self.id, "messages": len(self.messages),
                 "created_at": self.created_at, "updated_at": self.updated_at,
+                "chars": sum(len(m.get("content", ""))
+                             for m in self.messages),
                 "title": first_user[:80]}
 
 
@@ -119,6 +121,53 @@ class SessionStore:
                 continue  # skip corrupt files rather than breaking the listing
         out.sort(key=lambda s: s["updated_at"], reverse=True)
         return out
+
+
+EXPORT_FORMAT = "freeagent6-session"
+EXPORT_VERSION = 1
+
+
+def export_session(store: SessionStore, session_id: str) -> dict[str, Any]:
+    """Portable export payload. Messages only — never keys or config."""
+    session = store.load(session_id)
+    return {"format": EXPORT_FORMAT, "version": EXPORT_VERSION,
+            "id": session.id, "created_at": session.created_at,
+            "updated_at": session.updated_at,
+            "messages": [dict(m) for m in session.messages]}
+
+
+def import_session(store: SessionStore, payload: Any,
+                   new_id: str | None = None,
+                   overwrite: bool = False) -> Session:
+    """Import an export payload; validates shape, refuses silent overwrite."""
+    if not isinstance(payload, dict) \
+            or payload.get("format") != EXPORT_FORMAT:
+        raise ValueError("not a FreeAgent6 session export "
+                         f"(expected format={EXPORT_FORMAT!r})")
+    messages = payload.get("messages")
+    if not isinstance(messages, list) or not all(
+            isinstance(m, dict) and "role" in m and "content" in m
+            for m in messages):
+        raise ValueError("session export has bad messages")
+    session_id = validate_session_id(
+        new_id or str(payload.get("id", "imported")))
+    if store.exists(session_id) and not overwrite:
+        raise ValueError(f"session {session_id!r} already exists; "
+                         "pass --force to overwrite or choose a new id")
+    return store.save(session_id,
+                      [{"role": str(m["role"]),
+                        "content": str(m["content"])} for m in messages])
+
+
+def prune_sessions(store: SessionStore, keep: int) -> list[str]:
+    """Delete all but the `keep` most recently updated sessions."""
+    if keep < 0:
+        raise ValueError("keep must be >= 0")
+    removed = []
+    for summary in store.list()[keep:]:
+        store.path_for(summary["id"]).unlink(missing_ok=True)
+        removed.append(summary["id"])
+    return removed
 
 
 def save_session(session_id: str, messages: list[Message],

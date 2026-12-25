@@ -10,7 +10,7 @@ from freeagent6.cli import build_explain_prompt, build_parser
 from freeagent6.config import Config, Provider
 from freeagent6.providers import ProviderError, Reply
 from freeagent6.router import AllProvidersFailed, Router, UsageLog
-from freeagent6.sessions import SessionStore
+from freeagent6.sessions import SessionStore, export_session, import_session, prune_sessions
 
 
 class FlakyClient:
@@ -95,6 +95,43 @@ class TestCorruptSessionTimestamps(unittest.TestCase):
             self.assertEqual(session.created_at, 0.0)
             self.assertEqual(session.messages[0]["content"], "hi")
             self.assertEqual(len(SessionStore(d).list()), 1)
+
+
+class TestSessionExportImportPrune(unittest.TestCase):
+    def test_round_trip_and_no_overwrite(self) -> None:
+        with tempfile.TemporaryDirectory() as d:
+            store = SessionStore(d)
+            store.save("work", [{"role": "user", "content": "hello"},
+                                {"role": "assistant", "content": "hi"}])
+            payload = export_session(store, "work")
+            self.assertEqual(payload["format"], "freeagent6-session")
+            self.assertNotIn("api_key", json.dumps(payload))
+            with self.assertRaises(ValueError):  # exists, no force
+                import_session(store, payload)
+            imported = import_session(store, payload, new_id="copy")
+            self.assertEqual(imported.messages[0]["content"], "hello")
+            import_session(store, payload, overwrite=True)  # force ok
+
+    def test_import_rejects_foreign_payload(self) -> None:
+        with tempfile.TemporaryDirectory() as d:
+            with self.assertRaises(ValueError):
+                import_session(SessionStore(d), {"format": "other"})
+            with self.assertRaises(ValueError):
+                import_session(SessionStore(d),
+                               {"format": "freeagent6-session",
+                                "messages": "nope"})
+
+    def test_prune_keeps_most_recent(self) -> None:
+        with tempfile.TemporaryDirectory() as d:
+            store = SessionStore(d)
+            for i in range(4):
+                store.save(f"s{i}", [{"role": "user",
+                                      "content": f"m{i}"}])
+            removed = prune_sessions(store, keep=2)
+            self.assertEqual(len(removed), 2)
+            self.assertEqual(len(store.list()), 2)
+            with self.assertRaises(ValueError):
+                prune_sessions(store, keep=-1)
 
 
 if __name__ == "__main__":

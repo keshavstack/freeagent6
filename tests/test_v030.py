@@ -31,8 +31,10 @@ def run_cli(argv: list[str]) -> tuple[int, str]:
 
 
 class VersionTests(unittest.TestCase):
-    def test_version_is_030(self) -> None:
-        self.assertEqual(__version__, "0.3.0")
+    def test_version_is_semver(self) -> None:
+        parts = __version__.split(".")
+        self.assertEqual(len(parts), 3)
+        self.assertTrue(all(part.isdigit() for part in parts))
 
 
 class ConfigValidationTests(unittest.TestCase):

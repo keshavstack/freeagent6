@@ -7,11 +7,41 @@ breaking CLI/config changes bump the minor version and are called out here).
 
 ## [Unreleased]
 
+## [0.4.0] — 2026-12-25
+
+The biggest update yet: code review, a test runner, attachable
+context files, and a usage dashboard — on top of the morning's
+explain/retry work and session portability. Still stdlib-only,
+still $0 by default.
+
 ### Added
+
+- `freeagent6 review [--unstaged] [--offline] [--strict] [--json]`:
+  review your diff before committing. Deterministic offline checks
+  (debug output, TODO markers, hard-coded credential patterns,
+  dynamic-code/shell execution, secret-looking files, code without
+  tests, oversized changes) always run at $0; an AI review through
+  the free-first router is added when a provider answers.
+  `--strict` exits non-zero on error-severity findings, for CI.
+- `freeagent6 test [--command CMD] [--timeout N] [--json]`: detects
+  and runs this project's tests (unittest, pytest, npm, cargo, go,
+  make) with a timeout and a clean pass/fail summary.
+- `ask`/`chat --context GLOB` (repeatable): attach matching files
+  (capped at 20 files / 60 KB) as agent context, e.g.
+  `freeagent6 ask --context 'src/*.py' "where is auth handled?"`.
+- `usage --days N`: per-day dashboard (requests, tokens, cost, bar)
+  for the last N days; `usage --month YYYY-MM` now also applies to
+  the text/JSON summary, not only CSV.
+- `config --profiles`: list config profiles with the active one
+  marked.
 
 - `freeagent6 explain <file> [--focus TEXT] [--json]`: plain-language
   tour of a file through the normal free-first router; read-only,
   truncates files over 200 KB with a note.
+- Session portability: `sessions export/import` (portable JSON,
+  messages only, overwrite refused without `--force`) and
+  `sessions prune --keep N`; `sessions list` now shows character
+  counts.
 - Bounded retry with exponential backoff + jitter for transient
   provider failures (408/409/425/500/502/503/504) on free routes.
   Rate limits (429) still fall back immediately, paid routes are
@@ -20,6 +50,8 @@ breaking CLI/config changes bump the minor version and are called out here).
 
 ### Fixed
 
+- `usage --month 2026-13` (and other malformed months) silently
+  matched nothing; invalid months now fail fast with a clear error.
 - Session files with corrupt (non-numeric) timestamps no longer crash
   loading; messages stay usable and the timestamp reads as 0.
 - CI: ruff-clean codebase (import sorting, line length, nested-`with`,

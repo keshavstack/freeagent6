@@ -5,9 +5,10 @@ import csv
 import io
 import json
 import random
+import re
 import time
 from collections.abc import Callable
-from datetime import date
+from datetime import date, timedelta
 from pathlib import Path
 from typing import Any
 
@@ -80,8 +81,39 @@ class UsageLog:
         except (TypeError, ValueError):
             return cast(0)
 
+
+    @staticmethod
+    def validate_month(month: str | None) -> str | None:
+        """Reject malformed YYYY-MM instead of silently matching nothing."""
+        if month is None:
+            return None
+        if not re.fullmatch(r"\d{4}-(0[1-9]|1[0-2])", month):
+            raise ValueError(f"invalid month {month!r}; use YYYY-MM")
+        return month
+
+    def daily(self, days: int = 7) -> list[dict[str, Any]]:
+        """Per-day requests/tokens/cost for the last ``days`` days."""
+        if days < 1:
+            raise ValueError("days must be >= 1")
+        today = date.today()
+        rows: dict[str, dict[str, Any]] = {
+            (today - timedelta(days=i)).isoformat(): {
+            "date": (today - timedelta(days=i)).isoformat(),
+            "requests": 0, "total_tokens": 0, "cost_usd": 0.0}
+            for i in range(days)}
+        for e in self.entries():
+            row = rows.get(str(e.get("date", "")))
+            if row is None:
+                continue
+            row["requests"] += 1
+            row["total_tokens"] += (self._num(e.get("input_tokens"), int)
+                                    + self._num(e.get("output_tokens"), int))
+            row["cost_usd"] = round(row["cost_usd"]
+                                    + self._num(e.get("cost_usd")), 6)
+        return [rows[d] for d in sorted(rows)]
+
     def month_spend(self, month: str | None = None) -> float:
-        month = month or date.today().strftime("%Y-%m")
+        month = self.validate_month(month) or date.today().strftime("%Y-%m")
         return sum(self._num(e.get("cost_usd")) for e in self.entries()
                    if str(e.get("date", "")).startswith(month))
 
@@ -92,7 +124,7 @@ class UsageLog:
 
     def summary(self, month: str | None = None) -> dict[str, Any]:
         """Token/cost totals for a month (default: current), by provider."""
-        month = month or date.today().strftime("%Y-%m")
+        month = self.validate_month(month) or date.today().strftime("%Y-%m")
         today = date.today().isoformat()
         by_provider: dict[str, dict[str, Any]] = {}
         totals = {"requests": 0, "input_tokens": 0, "output_tokens": 0,
@@ -121,6 +153,7 @@ class UsageLog:
 
     def export_csv(self, month: str | None = None) -> str:
         """Usage entries as CSV (all months, or one YYYY-MM month)."""
+        month = self.validate_month(month)
         buf = io.StringIO()
         writer = csv.writer(buf)
         writer.writerow(["date", "provider", "model", "input_tokens",

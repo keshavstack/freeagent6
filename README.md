@@ -249,7 +249,11 @@ flags for your version. The essentials:
 | `freeagent6 init` | Scaffold `freeagent6.json` + `AGENTS.md` in a project |
 | `freeagent6 commit-msg` | Commit message from your staged diff (offline fallback) |
 | `freeagent6 explain <file> [--focus X]` | Plain-language tour of a file |
-| `freeagent6 sessions [show\|delete]` | List, inspect, or delete saved sessions |
+| `freeagent6 review [--offline] [--strict]` | Review your diff: offline checks + AI review |
+| `freeagent6 test` | Detect and run this project's tests |
+| `freeagent6 ask --context 'src/*.py' "..."` | Attach files as agent context |
+| `freeagent6 usage --days 7` | Per-day usage dashboard |
+| `freeagent6 sessions [show\|delete\|export\|import\|prune]` | List, inspect, export/import, prune saved sessions |
 | `freeagent6 doctor` | Which routes are ready, budget, $0 runway |
 | `freeagent6 doctor --live` | As above, plus live provider health probes |
 | `freeagent6 models` | Configured model for every provider route |

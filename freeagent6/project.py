@@ -2,7 +2,10 @@
 from __future__ import annotations
 
 import json
+import re
+import shlex
 import subprocess
+import time
 from pathlib import Path
 from typing import Any
 
@@ -139,3 +142,196 @@ def generate_commit_message(diff: str, router: Router | None = None) -> str:
         except Exception:
             pass  # any provider failure -> deterministic local fallback
     return fallback_commit_message(diff)
+
+
+# --- v0.4.0: review, test runner, context files ---------------------------
+
+
+_REVIEW_RULES: list[tuple[str, str, str]] = [
+    (r"\b(TODO|FIXME|XXX|HACK)\b", "note", "unresolved marker left in change"),
+    (r"console\.log\(|debugger\b|breakpoint\(\)", "warn",
+     "debug output added"),
+    (r"except\s*:\s*$|except Exception\s*:\s*pass", "warn",
+     "bare/broad exception handling may hide failures"),
+    (r"\beval\(|\bexec\(|shell=True|os\.system\(", "error",
+     "dynamic code / shell execution — verify input is trusted"),
+    (r"password\s*=|api[_-]?key\s*=|secret\s*=", "error",
+     "possible hard-coded credential (use environment variables)"),
+    (r"verify=False|InsecureRequestWarning", "warn",
+     "TLS verification disabled"),
+]
+
+
+def diff_stats(diff: str) -> dict[str, Any]:
+    """File/line counts for a unified diff."""
+    files: list[str] = []
+    added = removed = 0
+    for line in diff.splitlines():
+        if line.startswith("+++ b/"):
+            files.append(line[6:])
+        elif line.startswith("+") and not line.startswith("+++"):
+            added += 1
+        elif line.startswith("-") and not line.startswith("---"):
+            removed += 1
+    return {"files": files, "files_changed": len(files),
+            "added": added, "removed": removed}
+
+
+def offline_review(diff: str) -> list[dict[str, str]]:
+    """Deterministic review findings from added lines (no provider needed)."""
+    findings: list[dict[str, str]] = []
+    current = ""
+    for line in diff.splitlines():
+        if line.startswith("+++ b/"):
+            current = line[6:]
+            if current.endswith((".env", ".pem", ".key")) or "/.env" in current:
+                findings.append({"severity": "error", "file": current,
+                                 "message": "secret-looking file in diff"})
+            continue
+        if not line.startswith("+") or line.startswith("+++"):
+            continue
+        added = line[1:]
+        if ("print(" in added and not current.endswith(
+                ("cli.py", "__main__.py"))):
+            findings.append({"severity": "note", "file": current,
+                             "message": "print() added — intended output?",
+                             "line": added.strip()[:120]})
+        for pattern, severity, message in _REVIEW_RULES:
+            if re.search(pattern, added):
+                findings.append({"severity": severity, "file": current,
+                                 "message": message,
+                                 "line": added.strip()[:120]})
+        if len(added) > 200:
+            findings.append({"severity": "note", "file": current,
+                             "message": "very long added line (>200 chars)"})
+    stats = diff_stats(diff)
+    if stats["added"] > 400:
+        findings.append({"severity": "note", "file": "",
+                         "message": f"large change (+{stats['added']} lines); "
+                                    "consider splitting"})
+    test_files = [f for f in stats["files"] if "test" in f]
+    code_files = [f for f in stats["files"]
+                  if f.endswith((".py", ".js", ".ts", ".go", ".rs"))
+                  and "test" not in f]
+    if code_files and not test_files:
+        findings.append({"severity": "note", "file": "",
+                         "message": "code changed without test changes"})
+    return findings
+
+
+def review_diff(diff: str, router: Router | None = None) -> dict[str, Any]:
+    """Offline findings + optional AI review through the free-first router."""
+    if not diff.strip():
+        raise ValueError("no changes to review (stage files with `git add` "
+                         "or pass --unstaged)")
+    result: dict[str, Any] = {"stats": diff_stats(diff),
+                              "findings": offline_review(diff),
+                              "ai_review": None}
+    if router is not None:
+        try:
+            reply = router.chat([
+                {"role": "system", "content":
+                 "You are a senior code reviewer. Review this diff: bugs, "
+                 "security, edge cases, missing tests. Be specific, cite "
+                 "files, rank by severity, keep it brief. If it looks "
+                 "good, say so plainly."},
+                {"role": "user", "content": diff[:30_000]},
+            ])
+            if reply.text.strip():
+                result["ai_review"] = reply.text.strip()
+                result["provider"] = reply.provider
+                result["model"] = reply.model
+        except Exception:
+            pass  # offline findings still stand at $0
+    return result
+
+
+def detect_test_command(root: str | Path = ".") -> list[str] | None:
+    """Best-guess test command for a project; None if nothing recognised."""
+    root = Path(root)
+    if (root / "tests").is_dir() and any((root / "tests").glob("test_*.py")):
+        return ["python3", "-m", "unittest", "discover", "-s", "tests"]
+    if (root / "pytest.ini").is_file() or (root / "conftest.py").is_file():
+        return ["python3", "-m", "pytest", "-q"]
+    pkg = root / "package.json"
+    if pkg.is_file():
+        try:
+            scripts = json.loads(pkg.read_text()).get("scripts", {})
+        except (OSError, json.JSONDecodeError):
+            scripts = {}
+        if isinstance(scripts, dict) and "test" in scripts:
+            return ["npm", "test", "--silent"]
+    if (root / "Cargo.toml").is_file():
+        return ["cargo", "test"]
+    if (root / "go.mod").is_file():
+        return ["go", "test", "./..."]
+    if (root / "Makefile").is_file() and "test:" in (
+            root / "Makefile").read_text(errors="replace"):
+        return ["make", "test"]
+    return None
+
+
+def run_tests(root: str | Path = ".", command: str | None = None,
+              timeout: int = 600) -> dict[str, Any]:
+    """Run the project's tests; return exit code, duration, output tail."""
+    argv = shlex.split(command) if command else detect_test_command(root)
+    if not argv:
+        raise ValueError("no test command detected (looked for tests/, "
+                         "pytest, npm test, cargo, go, make test); "
+                         "pass --command \"...\"")
+    started = time.monotonic()
+    try:
+        proc = subprocess.run(argv, cwd=root, capture_output=True,
+                              text=True, timeout=timeout)
+        output = (proc.stdout or "") + (proc.stderr or "")
+        return {"command": argv, "exit_code": proc.returncode,
+                "passed": proc.returncode == 0,
+                "duration_s": round(time.monotonic() - started, 2),
+                "output_tail": "\n".join(output.splitlines()[-40:])}
+    except subprocess.TimeoutExpired as e:
+        out = (e.stdout or b"").decode(errors="replace") if isinstance(
+            e.stdout, bytes) else (e.stdout or "")
+        return {"command": argv, "exit_code": 124, "passed": False,
+                "duration_s": round(time.monotonic() - started, 2),
+                "output_tail": f"timed out after {timeout}s\n" + out[-2000:]}
+    except OSError as e:
+        raise ValueError(f"could not run {argv[0]}: {e}") from e
+
+
+CONTEXT_MAX_FILES = 20
+CONTEXT_MAX_BYTES = 60_000
+
+
+def load_context_files(patterns: list[str],
+                       root: str | Path = ".") -> dict[str, Any]:
+    """Expand --context globs into capped file contents for the agent."""
+    root = Path(root)
+    seen: list[Path] = []
+    for pattern in patterns:
+        matches = sorted(root.glob(pattern)) if any(
+            c in pattern for c in "*?[") else [root / pattern]
+        for match in matches:
+            if match.is_file() and match not in seen:
+                seen.append(match)
+    if patterns and not seen:
+        raise ValueError("no files matched --context pattern(s): "
+                         + ", ".join(patterns))
+    chunks: list[str] = []
+    total = 0
+    used: list[str] = []
+    for path in seen[:CONTEXT_MAX_FILES]:
+        raw = path.read_bytes()[:CONTEXT_MAX_BYTES]
+        text = raw.decode("utf-8", errors="replace")
+        if total + len(text) > CONTEXT_MAX_BYTES:
+            text = text[:max(0, CONTEXT_MAX_BYTES - total)]
+        if not text:
+            break
+        rel = str(path.relative_to(root)) if path.is_relative_to(root) \
+            else str(path)
+        chunks.append(f"--- {rel} ---\n{text}")
+        used.append(rel)
+        total += len(text)
+        if total >= CONTEXT_MAX_BYTES:
+            break
+    return {"files": used, "chars": total,
+            "text": "\n\n".join(chunks)}
