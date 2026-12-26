@@ -33,8 +33,12 @@ def scan_text(text: str, where: str = "<text>") -> list[str]:
 
 def scan_tree(root: str | Path = ".") -> list[str]:
     root = Path(root)
+    if not root.exists():
+        # A typo'd path must never report "clean".
+        raise ValueError(f"no such path: {root}")
     findings: list[str] = []
-    for p in sorted(root.rglob("*")):
+    paths = [root] if root.is_file() else sorted(root.rglob("*"))
+    for p in paths:
         if not p.is_file() or any(d in p.parts for d in SKIP_DIRS):
             continue
         if p.name == ".env" or (p.name.startswith(".env.") and p.name != ".env.example"):

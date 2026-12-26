@@ -260,6 +260,9 @@ flags for your version. The essentials:
 | `freeagent6 config [--check]` | Show/validate effective configuration and profile |
 | `freeagent6 setup` | Guided links to legitimate free-tier sign-ups |
 | `freeagent6 usage [--format csv]` | Token usage, cost estimates, quota state, CSV export |
+| `freeagent6 check [--strict]` | Pre-commit gate: secrets (always fail), FIXME, oversized files — offline |
+| `freeagent6 todo [path] [--strict]` | Scan TODO/FIXME/HACK/XXX markers, offline; filter by `--marker`/`--owner`, `--format markdown` for issues |
+| `freeagent6 changelog [--since TAG]` | Markdown release notes from git log, grouped by type, offline; `--output` writes a file |
 | `freeagent6 scan-secrets [path]` | Scan for API keys/tokens/`.env` files before committing |
 | `freeagent6 completions <bash\|zsh\|fish>` | Print shell completions |
 | `freeagent6 demo` | Offline mock demo, no key or network needed |
@@ -282,6 +285,15 @@ freeagent6 --profile free-cloud chat
 freeagent6 doctor --json
 freeagent6 models --json
 freeagent6 usage --json
+```
+
+Before you commit — the offline gate (no provider, no network, $0):
+
+```bash
+freeagent6 check            # secrets fail; FIXME/oversized files warn
+freeagent6 check --strict   # CI version: FIXME fails too
+freeagent6 todo --marker FIXME --format markdown   # cleanup checklist
+freeagent6 changelog --since v0.4.0 --output NOTES.md
 ```
 
 Shell completions:

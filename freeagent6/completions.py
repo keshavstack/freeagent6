@@ -33,6 +33,11 @@ COMMAND_FLAGS: dict[str, list[str]] = {
     "review": ["--unstaged", "--offline", "--strict", "--json", "--config",
                "--profile", "--help"],
     "test": ["--command", "--timeout", "--json", "--help"],
+    "todo": ["--marker", "--owner", "--exclude", "--format", "--strict",
+             "--json", "--help"],
+    "changelog": ["--since", "--limit", "--no-sha", "--output", "--force",
+                  "--json", "--help"],
+    "check": ["--strict", "--max-file-mb", "--json", "--help"],
     "scan-secrets": ["--help"],
     "demo": ["--help"],
 }

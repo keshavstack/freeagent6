@@ -1,0 +1,7 @@
+include README.md CHANGELOG.md LICENSE pyproject.toml
+graft docs
+graft examples
+graft assets
+global-exclude *.pyc
+global-exclude __pycache__
+prune .freeagent6

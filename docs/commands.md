@@ -97,6 +97,48 @@ one (asks first unless `--yes`).
 Print the completion script, or `--install` it to the standard path
 for your shell.
 
+### `check [path] [--strict] [--max-file-mb MB] [--json]`
+The pre-commit gate. Four offline checks, each reported as
+pass/warn/fail with a line you can act on:
+
+- **secrets** — API keys/tokens/`.env` files. Always fails the gate;
+  that is the point. Remove the secret and rotate anything real.
+- **fixme** — `FIXME` markers in code (prose mentioning FIXME in
+  docs/changelogs does not count). Warns by default so work in
+  progress is not blocked; `--strict` makes it fail, for CI.
+- **large-files** — files over `--max-file-mb` (default 5). Warns:
+  committed binaries bloat every clone; use Git LFS or ignore them.
+- **todo** — total marker counts, for awareness; never gates.
+
+Exit code is 1 only when a check fails. Run it before every commit,
+or wire `--strict --json` into a hook/CI job.
+
+### `todo [path] [--marker KIND] [--owner NAME] [--exclude GLOB] [--format text|markdown] [--strict] [--json]`
+Scan a file or tree for `TODO` / `FIXME` / `HACK` / `XXX` markers and
+print them as `file:line: MARKER: text` with per-marker counts. Fully
+offline. Skips `.git`, dependency/cache directories, symlinks, binary
+files, and files over 1 MB. In code files a marker only counts inside
+a comment, so help text and string literals that merely *mention*
+TODO do not report themselves; prose files still count bare markers.
+
+Filters compose: `--marker FIXME` (repeatable) for the urgent ones,
+`--owner alice` for `TODO(alice)` items, `--exclude '*.md'` /
+`--exclude vendor` to skip paths. `--format markdown` prints a
+checklist grouped by file, ready to paste into an issue or PR.
+`--strict` exits non-zero when any `FIXME` is found. A missing path
+is an error, never a clean result.
+
+### `changelog [--since TAG] [--limit N] [--no-sha] [--output PATH] [--force] [--json]`
+Generate Markdown release notes from `git log`, grouped by
+Conventional Commits type (Features, Bug Fixes, …, Other Changes;
+breaking `!` commits first). Without `--since` it covers all commits;
+with `--since v0.4.0` only commits after that tag/ref. `--limit N`
+keeps the newest N (a "recent changes" note for long histories),
+`--no-sha` drops the short hashes, and `--output PATH` writes the
+notes to a file — refusing to overwrite hand-written notes unless
+`--force`. Fully offline; `--json` adds the grouped commits. Generated
+notes are a draft: read them before publishing.
+
 ### `scan-secrets [path]`
 Scan a tree for API keys, tokens, private keys, and `.env` files.
 Exits non-zero on findings. Also runs in CI and as a pre-commit hook.

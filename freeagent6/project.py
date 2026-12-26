@@ -274,6 +274,8 @@ def detect_test_command(root: str | Path = ".") -> list[str] | None:
 def run_tests(root: str | Path = ".", command: str | None = None,
               timeout: int = 600) -> dict[str, Any]:
     """Run the project's tests; return exit code, duration, output tail."""
+    if timeout < 1:
+        raise ValueError("timeout must be >= 1 second")
     argv = shlex.split(command) if command else detect_test_command(root)
     if not argv:
         raise ValueError("no test command detected (looked for tests/, "

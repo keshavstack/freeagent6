@@ -1,6 +1,6 @@
 """FreeAgent6 CLI: ask, chat, review, test, explain, init, commit-msg,
-doctor, setup, usage, models, config, sessions, completions,
-scan-secrets, demo. Stdlib only."""
+todo, changelog, check, doctor, setup, usage, models, config, sessions,
+completions, scan-secrets, demo. Stdlib only."""
 from __future__ import annotations
 
 import argparse
@@ -13,6 +13,13 @@ from . import __version__
 from .agent import Agent
 from .completions import SHELLS, generate
 from .config import FREE_MODELS, Config
+from .offline import (
+    MARKERS,
+    generate_changelog,
+    render_todos_markdown,
+    run_checks,
+    scan_todos,
+)
 from .project import (
     generate_commit_message,
     git_diff,
@@ -612,6 +619,96 @@ def cmd_test(args: argparse.Namespace) -> int:
     return 0 if result["passed"] else 1
 
 
+def cmd_todo(args: argparse.Namespace) -> int:
+    if args.json and args.format == "markdown":
+        print("error: --json and --format markdown cannot be combined; "
+              "pick one output", file=sys.stderr)
+        return 2
+    result = scan_todos(args.path, markers=args.marker, owner=args.owner,
+                        exclude=args.exclude)
+    if args.json:
+        _emit_json({"ok": True, **result})
+    elif args.format == "markdown":
+        sys.stdout.write(render_todos_markdown(result))
+    elif not result["items"]:
+        print(f"No TODO/FIXME/HACK/XXX markers found in {args.path}.")
+    else:
+        for item in result["items"]:
+            owner = f" ({item['owner']})" if item["owner"] else ""
+            text = f": {item['text']}" if item["text"] else ""
+            print(f"{item['file']}:{item['line']}: "
+                  f"{item['marker']}{owner}{text}")
+        counts = ", ".join(f"{m} {n}" for m, n in result["counts"].items()
+                           if n)
+        print(f"\n{result['total']} marker(s): {counts}")
+    if args.strict and result["counts"]["FIXME"]:
+        print(f"strict: {result['counts']['FIXME']} FIXME marker(s) found",
+              file=sys.stderr)
+        return 1
+    return 0
+
+
+def cmd_changelog(args: argparse.Namespace) -> int:
+    result = generate_changelog(".", since=args.since, limit=args.limit,
+                                include_sha=not args.no_sha)
+    if args.output:
+        target = Path(args.output)
+        if target.exists() and not args.force:
+            print(f"error: {target} already exists (use --force to "
+                  "overwrite, or pick a new file so you never lose "
+                  "hand-written notes)", file=sys.stderr)
+            return 1
+        target.parent.mkdir(parents=True, exist_ok=True)
+        target.write_text(result["markdown"])
+        if args.json:
+            _emit_json({"ok": True, "written": str(target),
+                        "total": result["total"], "since": result["since"]})
+        else:
+            print(f"Wrote {result['total']} change(s) to {target}. "
+                  "Review before publishing -- generated notes are a "
+                  "draft, not a substitute for reading them.")
+        return 0
+    if args.json:
+        _emit_json({"ok": True, **result})
+    else:
+        sys.stdout.write(result["markdown"])
+    return 0
+
+
+def cmd_check(args: argparse.Namespace) -> int:
+    """Pre-commit gate; exit 1 only on fail, warnings stay advisory."""
+    result = run_checks(args.path, strict=args.strict,
+                        large_file_bytes=int(args.max_file_mb * 1_000_000))
+    if args.json:
+        _emit_json(result)
+        return 0 if result["ok"] else 1
+    marks = {"pass": "ok  ", "warn": "warn", "fail": "FAIL"}
+    for check in result["checks"]:
+        print(f"[{marks[check['status']]}] {check['name']}: "
+              f"{check['detail']}")
+        if check["name"] == "secrets":
+            for item in check["items"]:
+                print(f"       {item}")
+        elif check["name"] == "fixme" and check["items"]:
+            for item in check["items"][:10]:
+                print(f"       {item['file']}:{item['line']}: "
+                      f"{item['text'] or 'FIXME'}")
+            if len(check["items"]) > 10:
+                print(f"       ... and {len(check['items']) - 10} more "
+                      "(`freeagent6 todo --marker FIXME` lists all)")
+        elif check["name"] == "large-files":
+            for item in check["items"]:
+                print(f"       {item['file']} "
+                      f"({item['bytes'] / 1_000_000:.1f} MB)")
+    if result["ok"]:
+        warned = any(c["status"] == "warn" for c in result["checks"])
+        print("\nCheck passed" + (" with warnings above." if warned
+                                    else ". Safe to commit."))
+        return 0
+    print("\nCheck FAILED -- fix the FAIL line(s) above before "
+          "committing.", file=sys.stderr)
+    return 1
+
 
 def cmd_demo(args: argparse.Namespace) -> int:
     """Offline demo with a mock provider — no key, no network."""
@@ -792,6 +889,72 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--json", action="store_true", help="machine-readable output")
     p.set_defaults(fn=cmd_test)
 
+    p = sub.add_parser(
+        "todo", help="scan for TODO/FIXME/HACK/XXX markers (offline)",
+        epilog="examples:\n"
+               "  freeagent6 todo                 # every marker here\n"
+               "  freeagent6 todo --marker FIXME  # only the urgent ones\n"
+               "  freeagent6 todo --owner alice   # TODO(alice) items\n"
+               "  freeagent6 todo --exclude '*.md' --format markdown\n"
+               "                                  # checklist for an issue\n"
+               "  freeagent6 todo --strict        # CI gate on FIXME",
+        formatter_class=argparse.RawDescriptionHelpFormatter)
+    p.add_argument("path", nargs="?", default=".",
+                   help="file or directory to scan (default: .)")
+    p.add_argument("--marker", action="append", default=[], metavar="KIND",
+                   choices=MARKERS,
+                   help="only this marker kind (repeatable)")
+    p.add_argument("--owner", default=None, metavar="NAME",
+                   help="only markers tagged TODO(NAME) etc.")
+    p.add_argument("--exclude", action="append", default=[], metavar="GLOB",
+                   help="skip paths matching GLOB (repeatable), "
+                        "e.g. '*.md' or 'vendor'")
+    p.add_argument("--format", choices=("text", "markdown"), default="text",
+                   help="markdown = checklist grouped by file, for "
+                        "pasting into an issue or PR")
+    p.add_argument("--strict", action="store_true",
+                   help="exit non-zero if any FIXME marker is found")
+    p.add_argument("--json", action="store_true", help="machine-readable output")
+    p.set_defaults(fn=cmd_todo)
+
+    p = sub.add_parser(
+        "changelog", help="markdown release notes from git log (offline)",
+        epilog="examples:\n"
+               "  freeagent6 changelog --since v0.4.0\n"
+               "  freeagent6 changelog --since v0.4.0 --output NOTES.md\n"
+               "  freeagent6 changelog --limit 20 --no-sha   # recent, clean",
+        formatter_class=argparse.RawDescriptionHelpFormatter)
+    p.add_argument("--since", default=None, metavar="TAG",
+                   help="only commits after this tag/ref (default: all)")
+    p.add_argument("--limit", type=int, default=None, metavar="N",
+                   help="only the newest N commits")
+    p.add_argument("--no-sha", action="store_true",
+                   help="omit short commit hashes from the notes")
+    p.add_argument("--output", default=None, metavar="PATH",
+                   help="write notes to PATH instead of stdout")
+    p.add_argument("--force", action="store_true",
+                   help="with --output: overwrite an existing file")
+    p.add_argument("--json", action="store_true", help="machine-readable output")
+    p.set_defaults(fn=cmd_changelog)
+
+    p = sub.add_parser(
+        "check", help="pre-commit gate: secrets, FIXME, oversized files",
+        epilog="examples:\n"
+               "  freeagent6 check            # before every commit\n"
+               "  freeagent6 check --strict   # CI: FIXME also fails\n"
+               "  freeagent6 check --json     # for scripts and hooks\n"
+               "Exit code is 1 only when a check FAILs; warnings are "
+               "advisory. Secret findings always fail.",
+        formatter_class=argparse.RawDescriptionHelpFormatter)
+    p.add_argument("path", nargs="?", default=".",
+                   help="file or directory to check (default: .)")
+    p.add_argument("--strict", action="store_true",
+                   help="fail on FIXME markers too (for CI)")
+    p.add_argument("--max-file-mb", type=float, default=5.0, metavar="MB",
+                   help="warn about files larger than MB (default 5)")
+    p.add_argument("--json", action="store_true", help="machine-readable output")
+    p.set_defaults(fn=cmd_check)
+
     p = sub.add_parser("scan-secrets", help="scan tree for leaked keys")
     p.add_argument("path", nargs="?", default=".")
     p.set_defaults(fn=cmd_scan)
@@ -806,8 +969,7 @@ def main(argv: list[str] | None = None) -> int:
     try:
         result: int = args.fn(args)
         return result
-    except (AllProvidersFailed, BudgetExceeded, ValueError,
-            FileNotFoundError) as e:
+    except (AllProvidersFailed, BudgetExceeded, ValueError, OSError) as e:
         if getattr(args, "json", False):
             _emit_json({"ok": False, "error": str(e),
                         "hints": getattr(e, "hints", [])})

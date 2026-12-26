@@ -7,6 +7,56 @@ breaking CLI/config changes bump the minor version and are called out here).
 
 ## [Unreleased]
 
+The offline toolbox release. The agent is the headline, but the
+commands you run every day — before a commit, during a cleanup pass,
+when cutting a release — should not need a provider, a network, or a
+cent. Everything below is deterministic and local.
+
+### Added
+
+- `freeagent6 check [path] [--strict] [--max-file-mb MB] [--json]`:
+  one pre-commit gate instead of three separate habits. Secret
+  findings always fail (remove and rotate); FIXME markers and
+  oversized files warn so work in progress is not blocked, and
+  `--strict` promotes FIXME to a failure for CI. Each check prints
+  what to do next, not just a verdict.
+- `freeagent6 todo [path] [--json] [--strict]`: offline scan for
+  TODO/FIXME/HACK/XXX markers with `file:line` output and per-marker
+  counts; skips `.git`, dependency/cache dirs, symlinks, binary and
+  >1 MB files. `--strict` exits non-zero if any FIXME is found (CI gate).
+  Filters compose — `--marker FIXME`, `--owner alice` for
+  `TODO(alice)`, `--exclude '*.md'` — and `--format markdown` prints
+  a checklist grouped by file for pasting into an issue or PR.
+- `freeagent6 changelog [--since TAG] [--json]`: offline Markdown
+  release notes generated from `git log`, grouped by Conventional
+  Commits type with breaking changes first; no provider is called.
+  `--limit N` for recent-changes notes, `--no-sha` for clean copy,
+  and `--output PATH` to write the file (never clobbering existing
+  notes without `--force`).
+- `examples/precommit_check.py`: the gate from Python, for hooks.
+
+### Fixed
+
+- `scan-secrets` on a missing path (or a single file) reported
+  "clean" without scanning anything; missing paths now error and
+  single files are actually scanned.
+- `test --timeout 0`/negative values produced a bogus "timed out"
+  result; invalid timeouts now fail fast with a clear error.
+- Filesystem errors such as `init` under an existing file crashed
+  with a traceback; they now print a clean `error: ...` and exit 1.
+
+### Changed
+
+- CI/release workflows bumped to current action majors on the
+  Node 24 runtime (checkout/setup-python/upload-artifact v7,
+  download-artifact v8, CodeQL v4, labeler v7, stale v11,
+  action-gh-release v3), avoiding the Node 20 deprecation.
+- PyPI readiness: SPDX `license = "MIT"` (PEP 639, setuptools>=77),
+  `py.typed` now ships in the wheel (matching the `Typing :: Typed`
+  classifier), `MANIFEST.in` includes docs/examples/assets in the
+  sdist, and `build`/`twine` joined the dev extras. Verified locally:
+  sdist + wheel build and `twine check` pass.
+
 ## [0.4.0] — 2026-12-25
 
 The biggest update yet: code review, a test runner, attachable

@@ -1,5 +1,5 @@
 [build-system]
-requires = ["setuptools>=61"]
+requires = ["setuptools>=77"]  # PEP 639 SPDX license expression
 build-backend = "setuptools.build_meta"
 
 [project]
@@ -7,7 +7,8 @@ name = "freeagent6"
 version = "0.4.0"
 description = "Claude-class AI coding for $0 — free forever with local models and free tiers. Open-source agent + free-tier router (Ollama, Gemini, Groq, OpenRouter) with a hard budget guard."
 readme = "README.md"
-license = { text = "MIT" }
+license = "MIT"
+license-files = ["LICENSE"]
 requires-python = ">=3.10"
 # Zero runtime dependencies: standard library only, by design.
 dependencies = []
@@ -28,7 +29,6 @@ classifiers = [
     "Development Status :: 4 - Beta",
     "Environment :: Console",
     "Intended Audience :: Developers",
-    "License :: OSI Approved :: MIT License",
     "Operating System :: OS Independent",
     "Programming Language :: Python :: 3",
     "Programming Language :: Python :: 3.10",
@@ -49,6 +49,8 @@ dev = [
     "mypy>=1.11",
     "coverage>=7.6",
     "pre-commit>=3.8",
+    "build>=1.2",
+    "twine>=5",
 ]
 
 [project.urls]
@@ -63,6 +65,9 @@ freeagent6 = "freeagent6.cli:main"
 
 [tool.setuptools.packages.find]
 include = ["freeagent6*"]
+
+[tool.setuptools.package-data]
+freeagent6 = ["py.typed"]
 
 [tool.ruff]
 line-length = 100
