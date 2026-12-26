@@ -75,17 +75,47 @@ keys go in environment variables, never in the repo.
 ### `models [--provider NAME] [--json]`
 Free ($0) model catalog per provider, marking the configured model.
 
-### `config [--check] [--json]`
+### `config [--check] [--profiles] [--export PATH] [--import PATH] [--diff PATH] [--json]`
 Show the effective configuration (key values are never printed).
 `--check` validates the config — unknown keys (typos), wrong types,
-unknown providers, negative budgets, out-of-range `max_steps` — and
-exits non-zero with a clear message on problems. The same validation
-runs on every command.
+unknown providers, negative budgets, out-of-range `max_steps`,
+including values inside unselected profiles — and exits non-zero with
+a clear message on problems. The same validation runs on every
+command. `--profiles` lists profiles with the active one marked.
 
-### `usage [--days N] [--json] [--format csv] [--export PATH] [--month YYYY-MM]`
+`--export PATH` writes the whole config file (all profiles) for
+moving between machines; with no config file it exports the $0
+defaults. Key values are never included (keys live in environment
+variables), and secret-looking values — known key/token patterns,
+secret-named fields, credentials embedded in URLs — are refused.
+`--import PATH` validates the same way and writes `freeagent6.json`
+(or the `--config` path), refusing to overwrite without `--force`.
+Import runs before the current config is loaded, so it can replace a
+broken config. `--diff PATH` previews an import: added, removed, and
+changed settings (profiles included, one line each), exiting 1 when
+the configs differ and 0 when identical. Both sides are
+secret-checked before anything is printed.
+
+### `usage [--days N] [--alert-usd X] [--forecast] [--json] [--format csv] [--export PATH] [--month YYYY-MM]`
 Token usage, cost estimates, and quota state for the current month.
 `--format csv` prints one row per recorded call; `--export PATH`
-writes that CSV to a file.
+writes that CSV to a file. `--days N` shows a per-day dashboard.
+
+Budget alerts: `--alert-usd X` (or `budget_alert_usd` in config, or
+`FREEAGENT6_BUDGET_ALERT_USD`) warns when month spend reaches $X;
+`0` warns on any paid spend. Without a threshold, warnings fire at
+80% and 100% of a positive budget, and at the $0 default budget if
+any paid spend is recorded. Warnings go to stderr (CSV stdout stays
+pure) and to the `alert` field in `--json` output; `doctor` shows
+the same warning. Alerts only report — the hard budget guard is
+unchanged.
+
+`--forecast` projects month-end spend at your current pace
+(spend so far ÷ days elapsed × days in month) and warns if that pace
+would hit a positive budget guard before month end. It is a
+straight-line estimate — one heavy day early in the month skews it —
+and it says so. Past months forecast as their actual total; future
+months are an error, not a guess.
 
 ## Sessions and shell
 
@@ -138,6 +168,17 @@ keeps the newest N (a "recent changes" note for long histories),
 notes to a file — refusing to overwrite hand-written notes unless
 `--force`. Fully offline; `--json` adds the grouped commits. Generated
 notes are a draft: read them before publishing.
+
+### `stats [path] [--top N] [--exclude GLOB] [--format text|markdown] [--json]`
+Offline repo statistics: files, lines, and code lines by language
+(with share), the `--top` largest files (default 5), and a heuristic
+test-count estimate from test definitions in test files. Skips
+`.git`, dependency/cache directories, symlinks, binary files, and
+files over 5 MB (reported as skipped). `--exclude` (repeatable) drops
+paths matching a glob — `--exclude '*.md'` for a code-only view,
+`--exclude tests` for production size. `--format markdown` prints a
+table ready for a README or release note, with the test count still
+labelled an estimate. A missing path is an error.
 
 ### `scan-secrets [path]`
 Scan a tree for API keys, tokens, private keys, and `.env` files.

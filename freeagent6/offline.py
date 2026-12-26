@@ -1,5 +1,5 @@
-"""Offline project tools: TODO scan, changelog generation, and the
-pre-commit ``check`` gate.
+"""Offline project tools: TODO scan, changelog, repo stats, and
+the pre-commit ``check`` gate.
 
 Everything here is deterministic and local: no provider, no network,
 no API key. That is deliberate -- these are the commands you run in CI,
@@ -399,3 +399,177 @@ def run_checks(root: str | Path = ".", strict: bool = False,
             "ok": all(c["status"] != "fail" for c in checks),
             "checks": checks}
 
+
+
+# --- stats ----------------------------------------------------------------
+
+# Extension -> display language. Unknown text files group by extension so
+# nothing is silently dropped; extensionless text is "Other".
+LANGUAGES: dict[str, str] = {
+    ".py": "Python", ".pyi": "Python", ".js": "JavaScript",
+    ".mjs": "JavaScript", ".cjs": "JavaScript", ".ts": "TypeScript",
+    ".tsx": "TypeScript", ".jsx": "JavaScript", ".go": "Go",
+    ".rs": "Rust", ".java": "Java", ".kt": "Kotlin", ".swift": "Swift",
+    ".c": "C", ".h": "C", ".cpp": "C++", ".cc": "C++", ".hpp": "C++",
+    ".cs": "C#", ".rb": "Ruby", ".php": "PHP", ".sh": "Shell",
+    ".bash": "Shell", ".zsh": "Shell", ".fish": "Shell",
+    ".html": "HTML", ".htm": "HTML", ".css": "CSS", ".scss": "CSS",
+    ".md": "Markdown", ".rst": "reStructuredText", ".txt": "Text",
+    ".json": "JSON", ".toml": "TOML", ".yaml": "YAML", ".yml": "YAML",
+    ".xml": "XML", ".svg": "SVG", ".sql": "SQL", ".lua": "Lua",
+    ".pl": "Perl", ".r": "R", ".scala": "Scala", ".hs": "Haskell",
+    ".ex": "Elixir", ".erl": "Erlang", ".clj": "Clojure",
+    ".vue": "Vue", ".svelte": "Svelte", ".tf": "Terraform",
+}
+_SPECIAL_NAMES = {"Dockerfile": "Dockerfile", "Makefile": "Makefile",
+                  "CMakeLists.txt": "CMake", "LICENSE": "Text",
+                  "README": "Markdown"}
+STATS_SKIP_DIRS = TODO_SKIP_DIRS | {
+    ".next", ".nuxt", "vendor", ".idea", ".vscode", "coverage",
+    ".eggs", "site-packages", "Pods", "DerivedData",
+}
+# Heuristic test-definition patterns per language family. This is an
+# estimate (parametrized/generated tests are not expanded), labelled as
+# such in every output.
+_TEST_PATTERNS = [
+    re.compile(r"^\s*(?:async\s+)?def\s+test_\w+\s*\("),          # Python
+    re.compile(r"^\s*func\s+Test\w*\s*\("),                        # Go
+    re.compile(r"^\s*#\[test\]"),                                  # Rust
+    re.compile(r"^\s*(?:it|test|describe)\s*\("),                   # JS/TS
+    re.compile(r"^\s*(?:public\s+)?void\s+[Tt]est\w*\s*\("),       # Java/C#
+    re.compile(r"^\s*def\s+test_\w+"),                             # Ruby
+]
+
+
+def _is_test_file(rel: str) -> bool:
+    parts = Path(rel).parts
+    name = parts[-1].lower()
+    if any(p in ("tests", "test", "__tests__", "spec") for p in parts[:-1]):
+        return True
+    return (name.startswith("test_") or name.endswith("_test.py")
+            or name.endswith("_test.go") or ".test." in name
+            or ".spec." in name or name.endswith("_spec.rb"))
+
+
+def _language_for(path: Path) -> str:
+    if path.name in _SPECIAL_NAMES:
+        return _SPECIAL_NAMES[path.name]
+    suffix = path.suffix.lower()
+    if suffix in LANGUAGES:
+        return LANGUAGES[suffix]
+    return suffix[1:].upper() if suffix else "Other"
+
+
+def repo_stats(root: str | Path = ".", top: int = 5,
+               max_bytes: int = 5_000_000,
+               exclude: Iterable[str] = ()) -> dict[str, Any]:
+    """Offline repo statistics: files/lines by language, largest files,
+    and a test-count estimate.
+
+    Skips VCS/dependency/cache directories, symlinks, binary files, and
+    files over ``max_bytes`` (counted in ``skipped_large``). ``exclude``
+    drops paths matching any glob (``--exclude '*.md'`` for a code-only
+    view, ``--exclude tests`` to see production size). Raises
+    ValueError for a missing path or a non-positive ``top``.
+    """
+    if top < 1:
+        raise ValueError("top must be >= 1")
+    root = Path(root)
+    if not root.exists():
+        raise ValueError(f"no such path: {root}")
+    candidates: list[tuple[Path, str]] = []
+    if root.is_file():
+        candidates = [(root, str(root))]
+    else:
+        for dirpath, dirnames, filenames in os.walk(root):
+            dirnames[:] = sorted(
+                d for d in dirnames
+                if d not in STATS_SKIP_DIRS
+                and not (Path(dirpath) / d).is_symlink())
+            for name in sorted(filenames):
+                path = Path(dirpath) / name
+                if path.is_symlink() or not path.is_file():
+                    continue
+                rel = str(path.relative_to(root))
+                if _excluded(rel, exclude):
+                    continue
+                candidates.append((path, rel))
+    by_language: dict[str, dict[str, Any]] = {}
+    files: list[dict[str, Any]] = []
+    skipped_binary = skipped_large = 0
+    test_files = test_estimate = 0
+    for path, rel in candidates:
+        try:
+            size = path.stat().st_size
+            if size > max_bytes:
+                skipped_large += 1
+                continue
+            raw = path.read_bytes()
+        except OSError:
+            continue
+        if b"\x00" in raw[:8192]:
+            skipped_binary += 1
+            continue
+        text = raw.decode("utf-8", errors="replace")
+        lines = text.splitlines()
+        blank = sum(1 for line in lines if not line.strip())
+        language = _language_for(path)
+        bucket = by_language.setdefault(
+            language, {"language": language, "files": 0, "lines": 0,
+                       "code_lines": 0, "blank_lines": 0, "bytes": 0})
+        bucket["files"] += 1
+        bucket["lines"] += len(lines)
+        bucket["code_lines"] += len(lines) - blank
+        bucket["blank_lines"] += blank
+        bucket["bytes"] += size
+        files.append({"file": rel, "language": language,
+                      "lines": len(lines), "bytes": size})
+        if _is_test_file(rel):
+            test_files += 1
+            for line in lines:
+                if any(pat.search(line) for pat in _TEST_PATTERNS):
+                    test_estimate += 1
+    languages = sorted(by_language.values(),
+                       key=lambda b: (-b["lines"], b["language"]))
+    largest = sorted(files, key=lambda f: (-f["lines"], -f["bytes"],
+                                           f["file"]))[:top]
+    return {
+        "root": str(root),
+        "total_files": len(files),
+        "total_lines": sum(f["lines"] for f in files),
+        "total_bytes": sum(f["bytes"] for f in files),
+        "languages": languages,
+        "largest_files": largest,
+        "test_files": test_files,
+        "test_count_estimate": test_estimate,
+        "skipped_binary": skipped_binary,
+        "skipped_large": skipped_large,
+    }
+
+
+def render_stats_markdown(result: dict[str, Any]) -> str:
+    """Repo stats as a Markdown table, for a README or release note.
+
+    The test count keeps its "estimate" label in every rendering --
+    a heuristic must never harden into a claimed fact by being pasted
+    somewhere official-looking.
+    """
+    lines = ["## Repository stats", "",
+             f"{result['total_files']} files, "
+             f"{result['total_lines']:,} lines.", "",
+             "| Language | Files | Lines | Code | Share |",
+             "|---|---:|---:|---:|---:|"]
+    for row in result["languages"]:
+        share = (100 * row["lines"] / result["total_lines"]
+                 if result["total_lines"] else 0.0)
+        lines.append(f"| {row['language']} | {row['files']} | "
+                     f"{row['lines']:,} | {row['code_lines']:,} | "
+                     f"{share:.1f}% |")
+    if result["largest_files"]:
+        lines += ["", "Largest files:", ""]
+        lines += [f"- `{row['file']}` — {row['lines']:,} lines"
+                  for row in result["largest_files"]]
+    lines += ["", f"Tests: ~{result['test_count_estimate']} estimated "
+              f"in {result['test_files']} test file(s) "
+              "(heuristic count of test definitions)."]
+    return "\n".join(lines) + "\n"

@@ -80,6 +80,9 @@ See [Install](install.md) for details and other install routes.
 | `freeagent6 check [--strict]` | Pre-commit gate: secrets fail, FIXME warns |
 | `freeagent6 todo` | Scan TODO/FIXME/HACK markers |
 | `freeagent6 changelog` | Draft release notes from git history |
+| `freeagent6 stats [path]` | Offline repo stats by language; `--exclude`, `--format markdown` |
+| `freeagent6 config --export/--import/--diff` | Move config between machines, secret-safe, preview first |
+| `freeagent6 usage --alert-usd X --forecast` | Budget alerts + month-end spend projection |
 | `freeagent6 commit-msg` | Draft a conventional commit message |
 
 Useful flags everywhere they apply: `--json` for machine-readable output,

@@ -7,10 +7,13 @@ breaking CLI/config changes bump the minor version and are called out here).
 
 ## [Unreleased]
 
-The offline toolbox release. The agent is the headline, but the
-commands you run every day — before a commit, during a cleanup pass,
-when cutting a release — should not need a provider, a network, or a
-cent. Everything below is deterministic and local.
+## [0.5.0] — 2026-12-26
+
+Repo insight, portable config, and budget alerts — plus a full
+offline toolbox (`check`/`todo`/`changelog`) for the commands you run
+every day. The agent is the headline, but before a commit, during a
+cleanup pass, or when cutting a release you should not need a
+provider, a network, or a cent. Still stdlib-only, still $0 by default.
 
 ### Added
 
@@ -20,13 +23,45 @@ cent. Everything below is deterministic and local.
   oversized files warn so work in progress is not blocked, and
   `--strict` promotes FIXME to a failure for CI. Each check prints
   what to do next, not just a verdict.
+
+- `freeagent6 stats [path] [--top N] [--json]`: offline repo
+  statistics — files/lines/code-lines by language with share, largest
+  files, and a heuristic test-count estimate. Skips `.git`,
+  dependency/cache dirs, symlinks, binary and oversized files.
+- `freeagent6 config --export PATH` / `--import PATH [--force]`:
+  move your config (providers, budgets, profiles) between machines.
+  Key values are never exported (keys live in environment variables),
+  and both directions refuse secret-looking values — known key/token
+  patterns, secret-named fields, and credentials embedded in URLs.
+  Import validates the full config, including unselected profiles,
+  and refuses to overwrite without `--force`.
+- Budget alerts: `freeagent6 usage --alert-usd X` (or
+  `budget_alert_usd` in config / `FREEAGENT6_BUDGET_ALERT_USD`) warns
+  when month spend reaches your threshold (`0` = any paid spend).
+  Without a threshold, `usage`/`doctor` warn at 80% and 100% of a
+  positive budget — and at the $0 default, if any paid spend is
+  recorded at all. Warnings go to stderr / the JSON `alert` field;
+  CSV stdout stays pure.
+- `freeagent6 config --diff PATH`: preview an import before applying
+  it — added/removed/changed settings, one line each, profiles
+  included; exit 1 when configs differ. Both sides are secret-checked
+  first, because a diff prints values.
+- `freeagent6 usage --forecast`: straight-line month-end spend
+  projection with a warning if the current pace would hit your
+  budget guard. Labelled an estimate, because it is one.
+- `stats` grew `--exclude GLOB` (code-only / production-only views)
+  and `--format markdown` (README-ready table, test count still
+  labelled an estimate).
+- Examples: `examples/repo_stats.py` and `examples/budget_alert.py`.
 - `freeagent6 todo [path] [--json] [--strict]`: offline scan for
   TODO/FIXME/HACK/XXX markers with `file:line` output and per-marker
   counts; skips `.git`, dependency/cache dirs, symlinks, binary and
   >1 MB files. `--strict` exits non-zero if any FIXME is found (CI gate).
   Filters compose — `--marker FIXME`, `--owner alice` for
   `TODO(alice)`, `--exclude '*.md'` — and `--format markdown` prints
-  a checklist grouped by file for pasting into an issue or PR.
+  a checklist grouped by file for pasting into an issue or PR. In
+  code files a marker only counts inside a comment, so help text
+  that merely mentions TODO does not report itself.
 - `freeagent6 changelog [--since TAG] [--json]`: offline Markdown
   release notes generated from `git log`, grouped by Conventional
   Commits type with breaking changes first; no provider is called.
@@ -44,6 +79,10 @@ cent. Everything below is deterministic and local.
   result; invalid timeouts now fail fast with a clear error.
 - Filesystem errors such as `init` under an existing file crashed
   with a traceback; they now print a clean `error: ...` and exit 1.
+- Config validation only checked profile *keys*: an unselected
+  profile with a negative budget or unknown provider passed
+  `config --check` (and would have passed import). Profile values
+  and provider-override field types are now validated up front.
 
 ### Changed
 

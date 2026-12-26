@@ -1,5 +1,5 @@
 """FreeAgent6 CLI: ask, chat, review, test, explain, init, commit-msg,
-todo, changelog, check, doctor, setup, usage, models, config, sessions,
+todo, changelog, check, stats, doctor, setup, usage, models, config, sessions,
 completions, scan-secrets, demo. Stdlib only."""
 from __future__ import annotations
 
@@ -12,11 +12,20 @@ from typing import Any
 from . import __version__
 from .agent import Agent
 from .completions import SHELLS, generate
-from .config import FREE_MODELS, Config
+from .config import (
+    FREE_MODELS,
+    Config,
+    check_portable_config,
+    diff_configs,
+    exportable_config,
+    read_raw_config,
+)
 from .offline import (
     MARKERS,
     generate_changelog,
+    render_stats_markdown,
     render_todos_markdown,
+    repo_stats,
     run_checks,
     scan_todos,
 )
@@ -29,7 +38,14 @@ from .project import (
     run_tests,
 )
 from .providers import Message, MockProvider, health
-from .router import DAILY_CAPS, AllProvidersFailed, BudgetExceeded, Router, UsageLog
+from .router import (
+    DAILY_CAPS,
+    AllProvidersFailed,
+    BudgetExceeded,
+    Router,
+    UsageLog,
+    budget_alert,
+)
 from .secrets import scan_tree
 from .sessions import SessionStore, export_session, import_session, prune_sessions
 from .tools import Tools
@@ -162,8 +178,12 @@ def cmd_doctor(args: argparse.Namespace) -> int:
                      "daily_cap": cap})
         providers.append(info)
     ready_free = sum(1 for i in providers if i["ready"] and i["free"])
+    alert = budget_alert(usage.month_spend(), cfg.monthly_budget_usd,
+                         cfg.budget_alert_usd)
     payload = {"version": __version__, "profile": cfg.profile,
                "monthly_budget_usd": cfg.monthly_budget_usd,
+               "budget_alert_usd": cfg.budget_alert_usd,
+               "alert": alert,
                "month_spend_usd": round(usage.month_spend(), 6),
                "ready_free_routes": ready_free, "providers": providers}
     if args.json:
@@ -173,6 +193,8 @@ def cmd_doctor(args: argparse.Namespace) -> int:
           + (f" (profile: {cfg.profile})" if cfg.profile else ""))
     print(f"Monthly budget guard: ${cfg.monthly_budget_usd:.2f} "
           f"(spent this month: ${usage.month_spend():.4f})")
+    if alert:
+        print(f"WARNING: {alert['message']}", file=sys.stderr)
     for info in providers:
         cap = info["daily_cap"]
         detail = str(info["detail"])
@@ -248,9 +270,22 @@ def cmd_setup(args: argparse.Namespace) -> int:
     return 0
 
 
+def _usage_alert(args: argparse.Namespace, cfg: Config,
+                 usage: UsageLog) -> dict[str, Any] | None:
+    """Budget warning for this month; --alert-usd beats config."""
+    alert_usd = getattr(args, "alert_usd", None)
+    if alert_usd is None:
+        alert_usd = cfg.budget_alert_usd
+    if alert_usd is not None and alert_usd < 0:
+        raise ValueError("--alert-usd must be >= 0")
+    return budget_alert(usage.month_spend(month=args.month),
+                        cfg.monthly_budget_usd, alert_usd)
+
+
 def cmd_usage(args: argparse.Namespace) -> int:
     cfg = _load(args)
     usage = UsageLog(cfg.usage_log)
+    alert = _usage_alert(args, cfg, usage)
     if args.format == "csv" or args.export:
         text = usage.export_csv(month=args.month)
         if args.export:
@@ -259,12 +294,17 @@ def cmd_usage(args: argparse.Namespace) -> int:
                   f"({max(0, len(text.splitlines()) - 1)} rows).")
         else:
             sys.stdout.write(text)
+        if alert:  # keep CSV on stdout pure; warn on stderr
+            print(f"WARNING: {alert['message']}", file=sys.stderr)
         return 0
     if args.days:
         rows = usage.daily(args.days)
         if args.json:
-            _emit_json({"days": rows, "profile": cfg.profile})
+            _emit_json({"days": rows, "profile": cfg.profile,
+                        "alert": alert})
             return 0
+        if alert:
+            print(f"WARNING: {alert['message']}", file=sys.stderr)
         print(f"Last {args.days} day(s):")
         for row in rows:
             bar = "#" * min(40, row["requests"])
@@ -279,8 +319,11 @@ def cmd_usage(args: argparse.Namespace) -> int:
             "requests": 0, "requests_today": usage.today_requests(p.name),
             "input_tokens": 0, "output_tokens": 0, "total_tokens": 0,
             "cost_usd": 0.0})
+    forecast = usage.forecast(month=args.month) if args.forecast else None
     payload = {**summary, "monthly_budget_usd": cfg.monthly_budget_usd,
-               "profile": cfg.profile}
+               "budget_alert_usd": cfg.budget_alert_usd,
+               "alert": alert, "profile": cfg.profile,
+               "forecast": forecast}
     if args.json:
         _emit_json(payload)
         return 0
@@ -293,6 +336,21 @@ def cmd_usage(args: argparse.Namespace) -> int:
         print(f"  {name}: {s['requests_today']} requests today, "
               f"{s['requests']} this month, {s['total_tokens']} tokens, "
               f"est. cost ${s['cost_usd']:.4f}")
+    if forecast:
+        print(f"Forecast: ${forecast['spend_so_far_usd']:.4f} over "
+              f"{forecast['days_elapsed']}/{forecast['days_in_month']} "
+              f"days -> ~${forecast['projected_month_end_usd']:.4f} by "
+              "month end at this pace (straight-line estimate; one "
+              "heavy day skews it).")
+        if (cfg.monthly_budget_usd > 0
+                and forecast["projected_month_end_usd"]
+                > cfg.monthly_budget_usd):
+            print("WARNING: at this pace you will hit the "
+                  f"${cfg.monthly_budget_usd:.2f} budget guard before "
+                  "month end; free routes keep working either way.",
+                  file=sys.stderr)
+    if alert:
+        print(f"WARNING: {alert['message']}", file=sys.stderr)
     return 0
 
 
@@ -325,6 +383,85 @@ def cmd_models(args: argparse.Namespace) -> int:
 
 
 def cmd_config(args: argparse.Namespace) -> int:
+    chosen = [name for name, on in (("--export", args.export),
+                                    ("--import", args.import_path),
+                                    ("--diff", args.diff),
+                                    ("--check", args.check),
+                                    ("--profiles", args.profiles)) if on]
+    if len(chosen) > 1:
+        print(f"error: {' and '.join(chosen)} cannot be combined",
+              file=sys.stderr)
+        return 2
+    source = getattr(args, "config_file", None) or getattr(args, "config", None)
+    if args.diff:
+        # Compare before importing: "what would change on this machine?"
+        # Both sides are secret-checked first, because a diff prints
+        # values and must never become a key-leak channel.
+        mine = exportable_config(source)
+        theirs = check_portable_config(
+            read_raw_config(args.diff, required=True))
+        result = diff_configs(mine, theirs)
+        if args.json:
+            _emit_json({"ok": result["identical"], **result})
+        elif result["identical"]:
+            print(f"Configs are identical ({args.diff} matches yours).")
+        else:
+            print(f"Differences (yours -> {args.diff}):")
+            for row in result["added"]:
+                print(f"  + {row['key']} = {row['value']!r}  (only there)")
+            for row in result["removed"]:
+                print(f"  - {row['key']} = {row['value']!r}  (only yours)")
+            for row in result["changed"]:
+                print(f"  ~ {row['key']}: {row['from']!r} -> {row['to']!r}")
+            print("Apply with: freeagent6 config --import "
+                  f"{args.diff} --force")
+        return 0 if result["identical"] else 1
+    if args.export:
+        # Whole config file (all profiles); key values can never be in
+        # it, and secret-looking values are refused before writing.
+        data = exportable_config(source)
+        target = Path(args.export)
+        if target.exists() and not args.force:
+            print(f"error: {target} already exists (use --force to "
+                  "overwrite)", file=sys.stderr)
+            return 1
+        target.parent.mkdir(parents=True, exist_ok=True)
+        target.write_text(json.dumps(data, indent=2) + "\n")
+        if args.json:
+            _emit_json({"ok": True, "exported": str(target),
+                        "providers": data.get("providers", []),
+                        "profiles": sorted(data.get("profiles", {}))})
+        else:
+            print(f"Exported config to {target} (no key values; keys "
+                  "stay in environment variables).")
+        return 0
+    if args.import_path:
+        # Handled before _load so importing can replace a broken config.
+        try:
+            data = json.loads(Path(args.import_path).read_text())
+        except (OSError, json.JSONDecodeError) as e:
+            print(f"error: cannot read config import: {e}", file=sys.stderr)
+            return 1
+        data = check_portable_config(data)
+        target = Path(source) if source else Path("freeagent6.json")
+        if Path(args.import_path).resolve() == target.resolve():
+            print("error: import source and destination are the same file",
+                  file=sys.stderr)
+            return 1
+        if target.exists() and not args.force:
+            print(f"error: {target} already exists (use --force to "
+                  "overwrite)", file=sys.stderr)
+            return 1
+        target.parent.mkdir(parents=True, exist_ok=True)
+        target.write_text(json.dumps(data, indent=2) + "\n")
+        if args.json:
+            _emit_json({"ok": True, "imported": str(target),
+                        "providers": data.get("providers", []),
+                        "profiles": sorted(data.get("profiles", {}))})
+        else:
+            print(f"Imported config to {target}. Set any API keys in "
+                  "your environment, then run `freeagent6 doctor`.")
+        return 0
     cfg = _load(args)
     if args.profiles:
         payload = {"active": cfg.profile, "profiles": cfg.profiles}
@@ -366,6 +503,8 @@ def cmd_config(args: argparse.Namespace) -> int:
     print(f"Profile: {cfg.profile or '(none)'}"
           + (f"  available: {', '.join(cfg.profiles)}" if cfg.profiles else ""))
     print(f"Monthly budget guard: ${cfg.monthly_budget_usd:.2f}")
+    if cfg.budget_alert_usd is not None:
+        print(f"Budget alert at: ${cfg.budget_alert_usd:.2f} month spend")
     print(f"Max agent steps: {cfg.max_steps}")
     print(f"Usage log: {cfg.usage_log}")
     print("Providers (in fallback order):")
@@ -710,6 +849,50 @@ def cmd_check(args: argparse.Namespace) -> int:
     return 1
 
 
+def cmd_stats(args: argparse.Namespace) -> int:
+    if args.json and args.format == "markdown":
+        print("error: --json and --format markdown cannot be combined; "
+              "pick one output", file=sys.stderr)
+        return 2
+    result = repo_stats(args.path, top=args.top, exclude=args.exclude)
+    if args.json:
+        _emit_json({"ok": True, **result})
+        return 0
+    if args.format == "markdown":
+        sys.stdout.write(render_stats_markdown(result))
+        return 0
+    print(f"Stats for {result['root']}: {result['total_files']} files, "
+          f"{result['total_lines']:,} lines, "
+          f"{result['total_bytes']:,} bytes")
+    if result["languages"]:
+        width = max(len(row["language"]) for row in result["languages"])
+        print(f"\n  {'language':<{width}}  {'files':>6}  {'lines':>8}  "
+              f"{'code':>8}  {'share':>6}")
+        for row in result["languages"]:
+            share = (100 * row["lines"] / result["total_lines"]
+                     if result["total_lines"] else 0.0)
+            print(f"  {row['language']:<{width}}  {row['files']:>6}  "
+                  f"{row['lines']:>8,}  {row['code_lines']:>8,}  "
+                  f"{share:>5.1f}%")
+    if result["largest_files"]:
+        print("\nLargest files (by lines):")
+        for row in result["largest_files"]:
+            print(f"  {row['lines']:>7,} lines  {row['bytes']:>9,} B  "
+                  f"{row['file']}")
+    print(f"\nTests: ~{result['test_count_estimate']} test(s) estimated "
+          f"in {result['test_files']} test file(s) "
+          "(heuristic count of test definitions).")
+    skipped = []
+    if result["skipped_binary"]:
+        skipped.append(f"{result['skipped_binary']} binary")
+    if result["skipped_large"]:
+        skipped.append(f"{result['skipped_large']} oversized")
+    if skipped:
+        print(f"Skipped: {', '.join(skipped)} file(s); .git/dependency/"
+              "cache dirs and symlinks are always skipped.")
+    return 0
+
+
 def cmd_demo(args: argparse.Namespace) -> int:
     """Offline demo with a mock provider — no key, no network."""
     script = [
@@ -789,7 +972,14 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--non-interactive", action="store_true")
     p.set_defaults(fn=cmd_setup)
 
-    p = sub.add_parser("usage", help="spend, token and quota usage")
+    p = sub.add_parser(
+        "usage", help="spend, token and quota usage",
+        epilog="examples:\n"
+               "  freeagent6 usage                 # this month\n"
+               "  freeagent6 usage --days 7        # per-day dashboard\n"
+               "  freeagent6 usage --forecast      # month-end projection\n"
+               "  freeagent6 usage --alert-usd 0   # warn on any paid spend",
+        formatter_class=argparse.RawDescriptionHelpFormatter)
     p.add_argument("--json", action="store_true", help="machine-readable output")
     p.add_argument("--format", choices=("text", "csv"), default="text",
                    help="output format (csv = one row per recorded call)")
@@ -799,6 +989,12 @@ def build_parser() -> argparse.ArgumentParser:
                    help="limit to one month (YYYY-MM)")
     p.add_argument("--days", type=int, default=0, metavar="N",
                    help="show per-day dashboard for the last N days")
+    p.add_argument("--alert-usd", type=float, default=None, metavar="X",
+                   help="warn when month spend reaches $X "
+                        "(0 = warn on any paid spend)")
+    p.add_argument("--forecast", action="store_true",
+                   help="project month-end spend at the current pace "
+                        "(straight-line estimate)")
     _common(p)
     p.set_defaults(fn=cmd_usage)
 
@@ -808,12 +1004,32 @@ def build_parser() -> argparse.ArgumentParser:
     _common(p)
     p.set_defaults(fn=cmd_models)
 
-    p = sub.add_parser("config", help="show effective config (never key values)")
+    p = sub.add_parser(
+        "config", help="show effective config (never key values)",
+        epilog="examples:\n"
+               "  freeagent6 config --check              # validate\n"
+               "  freeagent6 config --export mine.json   # move machines\n"
+               "  freeagent6 config --diff mine.json     # preview import\n"
+               "  freeagent6 config --import mine.json --force",
+        formatter_class=argparse.RawDescriptionHelpFormatter)
     p.add_argument("--json", action="store_true", help="machine-readable output")
     p.add_argument("--check", action="store_true",
                    help="validate config and exit non-zero on problems")
     p.add_argument("--profiles", action="store_true",
                    help="list config profiles (active marked *)")
+    p.add_argument("--export", default=None, metavar="PATH",
+                   help="export config file to PATH (never key values; "
+                        "secret-looking values are refused)")
+    p.add_argument("--import", dest="import_path", default=None,
+                   metavar="PATH",
+                   help="import config from PATH (validated; "
+                        "secret-looking values are refused)")
+    p.add_argument("--diff", default=None, metavar="PATH",
+                   help="compare your config with PATH setting by "
+                        "setting (exit 1 if they differ; preview "
+                        "before --import)")
+    p.add_argument("--force", action="store_true",
+                   help="export/import: overwrite an existing file")
     _common(p)
     p.set_defaults(fn=cmd_config)
 
@@ -954,6 +1170,25 @@ def build_parser() -> argparse.ArgumentParser:
                    help="warn about files larger than MB (default 5)")
     p.add_argument("--json", action="store_true", help="machine-readable output")
     p.set_defaults(fn=cmd_check)
+
+    p = sub.add_parser(
+        "stats", help="repo files/lines by language (offline)",
+        epilog="examples:\n"
+               "  freeagent6 stats                       # whole repo\n"
+               "  freeagent6 stats --exclude '*.md'      # code only\n"
+               "  freeagent6 stats --exclude tests       # production size\n"
+               "  freeagent6 stats --format markdown     # paste into README",
+        formatter_class=argparse.RawDescriptionHelpFormatter)
+    p.add_argument("path", nargs="?", default=".",
+                   help="file or directory to measure (default: .)")
+    p.add_argument("--top", type=int, default=5, metavar="N",
+                   help="largest files to list (default 5)")
+    p.add_argument("--exclude", action="append", default=[], metavar="GLOB",
+                   help="skip paths matching GLOB (repeatable)")
+    p.add_argument("--format", choices=("text", "markdown"), default="text",
+                   help="markdown = table for a README or release note")
+    p.add_argument("--json", action="store_true", help="machine-readable output")
+    p.set_defaults(fn=cmd_stats)
 
     p = sub.add_parser("scan-secrets", help="scan tree for leaked keys")
     p.add_argument("path", nargs="?", default=".")

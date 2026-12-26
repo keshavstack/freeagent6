@@ -16,7 +16,7 @@ downloadable releases are on
 
 | Version | Theme |
 |---|---|
-| Unreleased | Offline toolbox: `check` pre-commit gate, `todo` scanner, `changelog` generator |
+| 0.5.0 | Repo `stats`, portable config (export/import/diff), budget alerts + forecast, offline toolbox (`check`/`todo`/`changelog`) |
 | 0.4.0 | `review` + `test` runner, `--context` files, usage dashboard |
 | 0.3.0 | `init` project context, streaming, atomic multi-file edits |
 | 0.2.0 | Sessions, diff preview, shell completions, docs site |

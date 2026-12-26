@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="assets/hero-v3.svg" alt="FreeAgent6 — Claude-class AI coding for $0, local models and free tiers, 175 tests, MIT" width="100%">
+  <img src="assets/hero-v3.svg" alt="FreeAgent6 — Claude-class AI coding for $0, local models and free tiers, 209 tests, MIT" width="100%">
 </p>
 
 <p align="center">
@@ -59,7 +59,7 @@
 | 🧭 **Free-first router** | Ollama → Gemini → Groq → OpenRouter `:free`, automatic fallback on rate limits |
 | 🔐 **Safe by default** | Secret scanner, pre-commit `check` gate, diff preview, confirm-gated sandboxed tools |
 | 🪶 **Zero dependencies** | Pure Python 3.10+ stdlib — nothing to install, nothing to break |
-| 🧪 **175 tests** | Offline commands, CI on Python 3.10–3.14, secret scan on every push |
+| 🧪 **209 tests** | Offline commands, CI on Python 3.10–3.14, secret scan on every push |
 | 🔁 **Built in public** | Updates twice a day by [Keshav](https://keshavstack.vercel.app) — bug hunts first, then features |
 
 <p align="center">
@@ -91,6 +91,24 @@ people rely on every day: real users, real downloads, real contributors.
 There are no shortcuts in this repo — no fake stars, downloads, accounts,
 or engagement, ever. The growth plan is written down in
 [docs/GROWTH.md](docs/GROWTH.md), including what *not* to do.
+
+## What's new in v0.5.0
+
+- **`freeagent6 check`** — the pre-commit gate: secrets always fail,
+  FIXME and oversized files warn (`--strict` for CI). Offline.
+- **`freeagent6 stats`** — offline repo statistics: files/lines by
+  language, largest files, test-count estimate. `--exclude '*.md'`
+  for a code-only view, `--format markdown` for your README.
+- **`freeagent6 config --export/--import/--diff`** — move your config
+  between machines and preview exactly what an import would change;
+  key values are never exported and secret-looking values are
+  refused in every direction.
+- **Budget alerts + forecast** — `usage --alert-usd X` warns as spend
+  approaches your cap (at the $0 default, any paid spend warns), and
+  `usage --forecast` projects month-end spend at your current pace.
+- Plus `freeagent6 todo` (filter by marker/owner, Markdown checklist)
+  and `freeagent6 changelog` (release notes from `git log`, offline,
+  `--output` writes the file without clobbering your notes).
 
 ## Features
 
@@ -139,7 +157,14 @@ or engagement, ever. The growth plan is written down in
   instead of bare stack traces.
 - Strict config validation (`config --check`) — typos fail fast with a
   clear message instead of being silently ignored.
-- Usage export to CSV (`usage --format csv` / `--export PATH`).
+- Usage export to CSV (`usage --format csv` / `--export PATH`), plus
+  budget alerts (`usage --alert-usd X`) that warn before spend reaches
+  your cap — and on any paid spend at the $0 default.
+- Offline project insight: `stats` (files/lines by language, largest
+  files, test estimate), `todo` (marker scan), `changelog` (release
+  notes from git log) — no provider, no key, no network.
+- Portable config: `config --export/--import` moves settings between
+  machines without ever carrying key values.
 - Shell completions for **bash, zsh, and fish**, with `--install`.
 - Built-in secret scanner (`scan-secrets`) plus a pre-commit hook, so API
   keys and `.env` files do not end up in git.
@@ -320,6 +345,9 @@ flags for your version. The essentials:
 | `freeagent6 check [--strict]` | Pre-commit gate: secrets (always fail), FIXME, oversized files — offline |
 | `freeagent6 todo [path] [--strict]` | Scan TODO/FIXME/HACK/XXX markers, offline; filter by `--marker`/`--owner`, `--format markdown` for issues |
 | `freeagent6 changelog [--since TAG]` | Markdown release notes from git log, grouped by type, offline; `--output` writes a file |
+| `freeagent6 stats [path] [--top N]` | Files/lines by language, largest files, test estimate, offline; `--exclude`, `--format markdown` |
+| `freeagent6 config --export/--import/--diff PATH` | Move config between machines, preview changes (never key values) |
+| `freeagent6 usage --alert-usd X` | Warn when month spend reaches $X; `--forecast` projects month end |
 | `freeagent6 scan-secrets [path]` | Scan for API keys/tokens/`.env` files before committing |
 | `freeagent6 completions <bash\|zsh\|fish>` | Print shell completions |
 | `freeagent6 demo` | Offline mock demo, no key or network needed |
@@ -416,6 +444,7 @@ Environment variables:
 | `OPENROUTER_API_KEY` | OpenRouter key for `:free` models (optional) |
 | `ANTHROPIC_API_KEY` | Anthropic key for the optional paid route |
 | `FREEAGENT6_MONTHLY_BUDGET_USD` | Hard monthly cap for paid routes. **Defaults to `0`** |
+| `FREEAGENT6_BUDGET_ALERT_USD` | Warn when month spend reaches this amount (or set `budget_alert_usd` in config) |
 
 Profiles let one machine behave differently per context. Put this in
 `freeagent6.json` in your project (or `~/.config/freeagent6/config.json`);
@@ -493,11 +522,13 @@ Brand assets live in [`assets/`](assets/): [`logo.svg`](assets/logo.svg),
 
 Direction, not promises — dates move, and honest scope beats hype:
 
-- **Now (v0.3.0):** everything from v0.2.0 (sessions, diff preview +
+- **Now (v0.5.0):** everything from v0.2.0 (sessions, diff preview +
   `--dry-run`, profiles, completions, `--json`, fix hints, `doctor --live`)
   plus `init`/`AGENTS.md` project instructions, `commit-msg`, streaming,
   usage CSV export, `doctor --fix`, strict config validation, atomic
-  multi-file edits, history compaction, and runnable offline examples.
+  multi-file edits, history compaction, and runnable offline examples —
+  plus review/test/context/usage-dashboard (v0.4.0) and
+  stats/config-portability/budget-alerts/todo/changelog (v0.5.0).
 - **Next:** more verified free-tier presets as they appear (and removal of
   dead ones), better small-model prompting for local Ollama models, richer
   session management, and packaging polish (PyPI releases, signed tags).

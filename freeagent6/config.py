@@ -23,6 +23,7 @@ from __future__ import annotations
 import json
 import math
 import os
+import re
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
@@ -99,8 +100,9 @@ _PROVIDER_FIELDS = ("kind", "base_url", "model", "key_env", "free", "signup", "n
                     "price_per_mtok")
 
 
-KNOWN_KEYS = {"providers", "monthly_budget_usd", "max_steps", "usage_log",
-              "quota_file", "provider_overrides", "profiles"}
+KNOWN_KEYS = {"providers", "monthly_budget_usd", "budget_alert_usd",
+              "max_steps", "usage_log", "quota_file", "provider_overrides",
+              "profiles"}
 _PROFILE_KEYS = KNOWN_KEYS - {"profiles"}
 
 
@@ -156,6 +158,19 @@ def validate_config_data(data: dict[str, Any]) -> list[str]:
             raise ValueError(
                 f"unknown field(s) for provider {name!r}: {', '.join(unknown)} "
                 f"(known: {', '.join(_PROVIDER_FIELDS)})")
+        for field_name in ("kind", "base_url", "model", "signup", "note"):
+            if field_name in spec and not isinstance(spec[field_name], str):
+                raise ValueError(
+                    f"provider_overrides[{name!r}].{field_name} must be a string")
+        if "key_env" in spec and spec["key_env"] is not None \
+                and not isinstance(spec["key_env"], str):
+            raise ValueError(
+                f"provider_overrides[{name!r}].key_env must be a string or null")
+        if "free" in spec and not isinstance(spec["free"], bool):
+            raise ValueError(f"provider_overrides[{name!r}].free must be a boolean")
+        if "price_per_mtok" in spec:
+            _as_budget(spec["price_per_mtok"],
+                       f"provider_overrides[{name!r}].price_per_mtok")
     for name in order:
         if name not in PRESETS:
             spec = overrides.get(name, {})
@@ -167,6 +182,8 @@ def validate_config_data(data: dict[str, Any]) -> list[str]:
                     f"{', '.join(missing)} under provider_overrides")
     if "monthly_budget_usd" in data:
         _as_budget(data["monthly_budget_usd"], "monthly_budget_usd")
+    if data.get("budget_alert_usd") is not None:
+        _as_budget(data["budget_alert_usd"], "budget_alert_usd")
     if "max_steps" in data:
         _as_max_steps(data["max_steps"])
     for key in ("usage_log", "quota_file"):
@@ -181,8 +198,152 @@ def validate_config_data(data: dict[str, Any]) -> list[str]:
         if not isinstance(spec, dict):
             raise ValueError(f"profile {pname!r} must be an object")
         _check_keys(spec, _PROFILE_KEYS, f"profile {pname!r}")
+        # Validate profile VALUES now, not only when the profile is
+        # selected: a broken unselected profile must not pass
+        # `config --check` or a config import.
+        warnings += validate_config_data(spec)
     return warnings
 
+
+
+
+# --- portable config export/import ----------------------------------------
+#
+# Export/import moves the config FILE (providers, budgets, profiles,
+# overrides). API keys are never in that file by design -- they come from
+# environment variables -- and both directions additionally refuse any
+# secret-looking value, so a hand-edited config with a pasted key can
+# neither leave nor enter a machine through this path. `key_env` (the
+# NAME of an environment variable) is explicitly allowed.
+
+_SECRET_KEY_NAMES = {"api_key", "apikey", "secret", "token", "password",
+                     "passwd", "authorization", "private_key", "access_key",
+                     "client_secret", "auth"}
+_SECRET_KEY_SUFFIXES = ("_api_key", "_secret", "_token", "_password")
+_URL_CREDENTIALS_RE = re.compile(r"://[^/\s:@]+:[^/\s:@]+@")
+
+
+def find_config_file(path: str | Path | None = None) -> Path | None:
+    """The config file Config.load would read, or None if there is none."""
+    candidates = [Path(path)] if path else [
+        Path("freeagent6.json"),
+        Path.home() / ".config/freeagent6/config.json",
+    ]
+    for cand in candidates:
+        if cand.is_file():
+            return cand
+    return None
+
+
+def read_raw_config(path: str | Path | None = None,
+                    required: bool = False) -> dict[str, Any]:
+    """Raw (unmerged) config dict from disk; {} when no file exists.
+
+    ``required`` (used by export) makes an explicitly named missing
+    file an error instead of silently exporting defaults.
+    """
+    cand = find_config_file(path)
+    if cand is None:
+        if required and path:
+            raise ValueError(f"no such config file: {path}")
+        return {}
+    try:
+        data = json.loads(cand.read_text())
+    except json.JSONDecodeError as e:
+        raise ValueError(f"invalid JSON in config {cand}: {e}") from e
+    if not isinstance(data, dict):
+        raise ValueError(f"config {cand} must contain a JSON object")
+    return data
+
+
+def find_secret_values(data: Any, where: str = "config") -> list[str]:
+    """Locations of secret-looking values in a config structure.
+
+    Returns dotted paths only -- never the values themselves.
+    """
+    from .secrets import PATTERNS  # local: secrets has no config deps
+
+    found: list[str] = []
+    if isinstance(data, dict):
+        for key, value in data.items():
+            lowered = str(key).lower()
+            if lowered != "key_env" and value not in (None, "", False) and (
+                    lowered in _SECRET_KEY_NAMES
+                    or lowered.endswith(_SECRET_KEY_SUFFIXES)):
+                found.append(f"{where}.{key}")
+                continue
+            found += find_secret_values(value, f"{where}.{key}")
+    elif isinstance(data, list):
+        for index, value in enumerate(data):
+            found += find_secret_values(value, f"{where}[{index}]")
+    elif isinstance(data, str) and (_URL_CREDENTIALS_RE.search(data) or any(
+            pat.search(data) for _name, pat in PATTERNS)):
+        found.append(where)
+    return found
+
+
+def check_portable_config(data: dict[str, Any]) -> dict[str, Any]:
+    """Validate a config dict for export/import; refuse secret values."""
+    if not isinstance(data, dict):
+        raise ValueError("config must contain a JSON object")
+    validate_config_data(data)
+    secrets = find_secret_values(data)
+    if secrets:
+        raise ValueError(
+            "refusing: secret-looking value(s) at " + ", ".join(secrets)
+            + ". API keys belong in environment variables, never in "
+            "config files; remove them and retry.")
+    return data
+
+
+def exportable_config(path: str | Path | None = None) -> dict[str, Any]:
+    """Config dict safe to write to an export file.
+
+    Exports the config file as-is (all profiles included); with no file,
+    exports the $0 defaults. Environment-variable values (keys, budget
+    overrides) are never included.
+    """
+    data = read_raw_config(path, required=bool(path))
+    if not data:
+        data = {"providers": list(DEFAULT_ORDER),
+                "monthly_budget_usd": 0, "max_steps": 25}
+    return check_portable_config(data)
+
+
+def _flatten(data: dict[str, Any], prefix: str = "") -> dict[str, Any]:
+    """Dotted-key view of a config dict; lists stay whole values.
+
+    Profiles nest one level (``profiles.offline.monthly_budget_usd``),
+    which is exactly the granularity a human diffing two machines
+    wants: one line per setting that actually differs.
+    """
+    flat: dict[str, Any] = {}
+    for key in sorted(data):
+        dotted = f"{prefix}{key}"
+        value = data[key]
+        if isinstance(value, dict):
+            flat.update(_flatten(value, dotted + "."))
+        else:
+            flat[dotted] = value
+    return flat
+
+
+def diff_configs(before: dict[str, Any],
+                 after: dict[str, Any]) -> dict[str, Any]:
+    """Setting-by-setting difference between two config dicts.
+
+    Both sides must already be secret-checked by the caller (see
+    ``check_portable_config``): a diff prints values, so it must never
+    become a way to leak a key someone pasted into a config file.
+    """
+    old, new = _flatten(before), _flatten(after)
+    added = [{"key": k, "value": new[k]} for k in sorted(new.keys() - old.keys())]
+    removed = [{"key": k, "value": old[k]}
+               for k in sorted(old.keys() - new.keys())]
+    changed = [{"key": k, "from": old[k], "to": new[k]}
+               for k in sorted(old.keys() & new.keys()) if old[k] != new[k]]
+    return {"identical": not (added or removed or changed),
+            "added": added, "removed": removed, "changed": changed}
 
 
 @dataclass
@@ -227,6 +388,7 @@ class Provider:
 class Config:
     providers: list[Provider] = field(default_factory=list)
     monthly_budget_usd: float = 0.0  # hard stop; $0 = free routes only
+    budget_alert_usd: float | None = None  # warn at/above this month spend
     max_steps: int = 25
     usage_log: str = ".freeagent6/usage.jsonl"
     quota_file: str = ".freeagent6/quota.json"
@@ -240,6 +402,7 @@ class Config:
             "profile": self.profile,
             "profiles": list(self.profiles),
             "monthly_budget_usd": self.monthly_budget_usd,
+            "budget_alert_usd": self.budget_alert_usd,
             "max_steps": self.max_steps,
             "usage_log": self.usage_log,
             "warnings": list(self.warnings),
@@ -249,20 +412,7 @@ class Config:
     @classmethod
     def load(cls, path: str | Path | None = None,
              profile: str | None = None) -> Config:
-        data: dict[str, Any] = {}
-        candidates = [Path(path)] if path else [
-            Path("freeagent6.json"),
-            Path.home() / ".config/freeagent6/config.json",
-        ]
-        for cand in candidates:
-            if cand.is_file():
-                try:
-                    data = json.loads(cand.read_text())
-                except json.JSONDecodeError as e:
-                    raise ValueError(f"invalid JSON in config {cand}: {e}") from e
-                if not isinstance(data, dict):
-                    raise ValueError(f"config {cand} must contain a JSON object")
-                break
+        data = read_raw_config(path)
 
         warnings = validate_config_data(data)
         profiles: dict[str, Any] = data.get("profiles", {}) or {}
@@ -295,6 +445,11 @@ class Config:
             spec = {**PRESETS.get(name, {}), **overrides.get(name, {})}
             providers.append(Provider(name=name, **{
                 k: spec[k] for k in _PROVIDER_FIELDS if k in spec}))
+        env_alert = os.environ.get("FREEAGENT6_BUDGET_ALERT_USD")
+        alert = _as_budget(env_alert, "FREEAGENT6_BUDGET_ALERT_USD") \
+            if env_alert is not None else (
+                _as_budget(data["budget_alert_usd"], "budget_alert_usd")
+                if data.get("budget_alert_usd") is not None else None)
         env_budget = os.environ.get("FREEAGENT6_MONTHLY_BUDGET_USD")
         budget = _as_budget(env_budget, "FREEAGENT6_MONTHLY_BUDGET_USD") \
             if env_budget is not None else _as_budget(
@@ -302,6 +457,7 @@ class Config:
         return cls(
             providers=providers,
             monthly_budget_usd=budget,
+            budget_alert_usd=alert,
             max_steps=_as_max_steps(data.get("max_steps", 25)),
             usage_log=str(data.get("usage_log", ".freeagent6/usage.jsonl")),
             quota_file=str(data.get("quota_file", ".freeagent6/quota.json")),

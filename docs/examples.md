@@ -70,6 +70,32 @@ CI gate (--strict): FAIL
 after adding a .env file: FAIL
 ```
 
+## Repo stats, offline — `repo_stats.py`
+
+Files/lines by language, largest files, and a labelled test estimate:
+
+```console
+$ PYTHONPATH=. python ../examples/repo_stats.py
+83 files, 11,202 lines
+  Python         30 files     6,749 lines
+  Markdown       23 files     3,181 lines
+  ...
+~209 tests estimated in 9 test file(s)
+```
+
+## Budget alerts — `budget_alert.py`
+
+Warnings when spend approaches your cap — and if any paid spend is
+recorded while the guard is $0:
+
+```console
+$ PYTHONPATH=. python ../examples/budget_alert.py
+$0 budget, no spend: no warning
+$5 budget, $4.20 spent: month spend $4.2000 is approaching your $5.00 budget (84%)
+$5 budget, alert at $1, $1.30 spent: month spend $1.3000 reached your alert threshold $1.00
+```
+
+
 ## Where to go next
 
 - [Command reference](commands.md) — every command and flag

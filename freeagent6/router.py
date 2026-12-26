@@ -1,6 +1,7 @@
 """Router: free-first fallback chain, quota tracker, hard budget guard, usage log."""
 from __future__ import annotations
 
+import calendar
 import csv
 import io
 import json
@@ -25,7 +26,7 @@ from .providers import (
 )
 
 __all__ = ["AllProvidersFailed", "BudgetExceeded", "DAILY_CAPS", "Router",
-           "UsageLog", "estimate_cost"]
+           "UsageLog", "budget_alert", "estimate_cost"]
 
 
 class BudgetExceeded(Exception):
@@ -40,6 +41,55 @@ class AllProvidersFailed(Exception):
         super().__init__(message)
         self.errors = errors or []
         self.hints = hints or []
+
+
+def budget_alert(spend_usd: float, budget_usd: float,
+                 alert_usd: float | None = None) -> dict[str, Any] | None:
+    """Warning when recorded month spend approaches/exceeds its guard.
+
+    - Explicit ``alert_usd`` (CLI ``--alert-usd`` or config
+      ``budget_alert_usd``): warn at or above it; ``0`` means "warn on
+      any paid spend at all".
+    - No explicit threshold and a positive budget: warn at 80% of the
+      budget ("approaching") and at 100% ("reached").
+    - The $0 default budget: warn if ANY paid spend is recorded -- at
+      $0 the guard should have blocked paid routes, so recorded spend
+      means the budget was raised earlier or the log came from
+      elsewhere, and the user should know.
+
+    Returns None when there is nothing to warn about. This only
+    reports; the hard stop stays in Router._allowed.
+    """
+    spend = round(float(spend_usd), 6)
+    if alert_usd is not None:
+        threshold = float(alert_usd)
+        triggered = spend > 0 if threshold == 0 else spend >= threshold
+        if not triggered:
+            return None
+        return {"level": "alert-threshold", "spend_usd": spend,
+                "budget_usd": budget_usd, "alert_usd": threshold,
+                "message": f"month spend ${spend:.4f} reached your "
+                           f"alert threshold ${threshold:.2f}"}
+    if budget_usd <= 0:
+        if spend <= 0:
+            return None
+        return {"level": "paid-spend-at-zero-budget", "spend_usd": spend,
+                "budget_usd": budget_usd, "alert_usd": None,
+                "message": f"${spend:.4f} of paid spend is recorded this "
+                           "month while the budget guard is $0 -- paid "
+                           "routes are blocked now, but check how this "
+                           "spend was recorded"}
+    if spend >= budget_usd:
+        level, wording = "budget-reached", "reached"
+    elif spend >= 0.8 * budget_usd:
+        level, wording = "approaching-budget", "is approaching"
+    else:
+        return None
+    pct = round(100 * spend / budget_usd)
+    return {"level": level, "spend_usd": spend, "budget_usd": budget_usd,
+            "alert_usd": None,
+            "message": f"month spend ${spend:.4f} {wording} your "
+                       f"${budget_usd:.2f} budget ({pct}%)"}
 
 
 class UsageLog:
@@ -150,6 +200,31 @@ class UsageLog:
         return {"month": month, **totals,
                 "estimated_cost_usd": totals["cost_usd"],
                 "by_provider": by_provider}
+
+    def forecast(self, month: str | None = None,
+                 today: date | None = None) -> dict[str, Any]:
+        """Project month-end spend from the days elapsed so far.
+
+        A straight-line projection (spend / elapsed days * days in
+        month) -- deliberately simple, and labelled an estimate: one
+        heavy day early in the month skews it, which the caller
+        should say out loud. Past months forecast as their actual
+        total; future months are an error, not a guess.
+        """
+        today = today or date.today()
+        month = self.validate_month(month) or today.strftime("%Y-%m")
+        year, mon = int(month[:4]), int(month[5:7])
+        if (year, mon) > (today.year, today.month):
+            raise ValueError(f"cannot forecast future month {month}")
+        days_in_month = calendar.monthrange(year, mon)[1]
+        elapsed = (today.day if (year, mon) == (today.year, today.month)
+                   else days_in_month)
+        spend = round(self.month_spend(month), 6)
+        projected = round(spend / elapsed * days_in_month, 6) if elapsed else spend
+        return {"month": month, "spend_so_far_usd": spend,
+                "days_elapsed": elapsed, "days_in_month": days_in_month,
+                "projected_month_end_usd": projected,
+                "daily_average_usd": round(spend / elapsed, 6) if elapsed else 0.0}
 
     def export_csv(self, month: str | None = None) -> str:
         """Usage entries as CSV (all months, or one YYYY-MM month)."""
