@@ -1,0 +1,46 @@
+name: Stale issues and PRs
+
+"on":
+  schedule:
+    # Daily, 07:41 UTC.
+    - cron: "41 7 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  issues: write
+  pull-requests: write
+
+jobs:
+  stale:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/stale@v11
+        with:
+          repo-token: ${{ secrets.GITHUB_TOKEN }}
+          # Gentle cadence: warn after 90 quiet days, close 30 days later.
+          days-before-issue-stale: 90
+          days-before-issue-close: 30
+          days-before-pr-stale: 90
+          days-before-pr-close: 30
+          stale-issue-label: stale
+          stale-pr-label: stale
+          # Never auto-close these.
+          exempt-issue-labels: pinned,security,roadmap
+          exempt-pr-labels: pinned,security
+          stale-issue-message: >
+            This issue has been quiet for 90 days, so it is marked stale and
+            will close in 30 days unless there is new activity. If it is
+            still relevant, a comment with any new detail keeps it open —
+            no pressure, and thanks for reporting it in the first place.
+          close-issue-message: >
+            Closing this as stale after 120 quiet days. It can be reopened
+            any time if it becomes relevant again.
+          stale-pr-message: >
+            This pull request has been quiet for 90 days, so it is marked
+            stale and will close in 30 days unless there is new activity.
+            A comment or a push keeps it open.
+          close-pr-message: >
+            Closing this as stale after 120 quiet days. The branch and
+            discussion stay available, and it can be reopened any time.
+          operations-per-run: 50

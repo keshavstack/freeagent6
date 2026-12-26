@@ -1,0 +1,96 @@
+name: Release
+
+# Triggered by pushing a version tag, e.g. v0.2.0.
+"on":
+  push:
+    tags:
+      - "v*"
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: Build sdist + wheel
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: pyproject.toml
+      - name: Install build tooling
+        run: python -m pip install --upgrade pip build twine
+      - name: Build distributions
+        run: python -m build
+      - name: Check distributions
+        run: twine check dist/*
+      - name: Upload distributions
+        uses: actions/upload-artifact@v7
+        with:
+          name: dist
+          path: dist/
+          if-no-files-found: error
+
+  github-release:
+    name: GitHub release
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v7
+      - name: Download distributions
+        uses: actions/download-artifact@v8
+        with:
+          name: dist
+          path: dist/
+      - name: Extract changelog notes for this version
+        run: |
+          version="${GITHUB_REF_NAME#v}"
+          awk -v ver="$version" '
+            $0 ~ "^## \\[?" ver "\\]?" { capture=1; next }
+            capture && /^## / { exit }
+            capture { print }
+          ' CHANGELOG.md > release-notes.md
+          if [ ! -s release-notes.md ]; then
+            echo "See CHANGELOG.md for the changes in this release." > release-notes.md
+          fi
+          cat release-notes.md
+      - name: Create GitHub release
+        uses: softprops/action-gh-release@v3
+        with:
+          files: dist/*
+          body_path: release-notes.md
+          generate_release_notes: true
+          fail_on_unmatched_files: true
+
+  # PyPI publishing via Trusted Publishing (OIDC) — no API token needed.
+  #
+  # This job is DISABLED until the project is set up on PyPI, so releases do
+  # not fail before then. To enable it:
+  #   1. Create the project on PyPI (or add a pending publisher) and register
+  #      this repository + workflow (release.yml) + environment (pypi) as a
+  #      Trusted Publisher: https://docs.pypi.org/trusted-publishers/
+  #   2. Create a GitHub environment named "pypi" in repository settings.
+  #   3. Set the repository variable PUBLISH_TO_PYPI to "true"
+  #      (Settings -> Secrets and variables -> Actions -> Variables).
+  pypi-publish:
+    name: Publish to PyPI (trusted publishing)
+    needs: build
+    if: vars.PUBLISH_TO_PYPI == 'true'
+    runs-on: ubuntu-latest
+    environment:
+      name: pypi
+      url: https://pypi.org/p/freeagent6
+    permissions:
+      id-token: write # required for PyPI trusted publishing
+    steps:
+      - name: Download distributions
+        uses: actions/download-artifact@v8
+        with:
+          name: dist
+          path: dist/
+      - name: Publish to PyPI
+        uses: pypa/gh-action-pypi-publish@release/v1
