@@ -71,6 +71,14 @@ See [Install](install.md) for details and other install routes.
 | `freeagent6 config` | Inspect/validate configuration and profiles |
 | `freeagent6 sessions` | List and manage saved sessions |
 | `freeagent6 completions` | Generate shell completions |
+| `freeagent6 init` | Set up project config + AGENTS.md context |
+| `freeagent6 review [--offline]` | Review the current diff; blocks leaked secrets |
+| `freeagent6 test` | Detect and run the project's test command |
+| `freeagent6 explain <file>` | Explain a file or symbol |
+| `freeagent6 check [--strict]` | Pre-commit gate: secrets fail, FIXME warns |
+| `freeagent6 todo` | Scan TODO/FIXME/HACK markers |
+| `freeagent6 changelog` | Draft release notes from git history |
+| `freeagent6 commit-msg` | Draft a conventional commit message |
 
 Useful flags everywhere they apply: `--json` for machine-readable output,
 `--session <name>` to save/resume a conversation, `--dry-run` to preview

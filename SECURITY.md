@@ -9,8 +9,8 @@ privately. The full security model is documented in
 
 | Version | Supported |
 |---|---|
-| 0.2.x | ✅ Security fixes |
-| 0.1.x | ❌ Please upgrade to 0.2.x |
+| 0.5.x | ✅ Security fixes |
+| < 0.5 | ❌ Please upgrade to 0.5.x |
 | < 0.1 | ❌ |
 
 Only the latest minor release line receives security fixes while the
@@ -51,7 +51,7 @@ to open a private advisory — with no technical details or secrets.
 - The budget guard defaults to $0, so paid providers are never called
   unless the user explicitly raises it.
 - Zero runtime dependencies (stdlib-only Python); CI runs tests on
-  Python 3.10–3.13, ruff, mypy, the secret scanner, and CodeQL;
+  Python 3.10–3.14, ruff, mypy, the secret scanner, and CodeQL;
   Dependabot tracks build tooling and GitHub Actions. PyPI publishing,
   when enabled, uses Trusted Publishing (OIDC), not a stored token.
 

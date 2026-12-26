@@ -27,3 +27,18 @@
 - name: dependencies
   color: 0366d6
   description: Dependency or tooling updates
+- name: good-first-docs
+  color: 0e8a16
+  description: Documentation task suitable for a first contribution
+- name: provider-verification
+  color: fbca04
+  description: Re-verify a free-tier limit against a dated official source
+- name: budget-guard
+  color: b60205
+  description: Touches the $0 budget guard — extra review required
+- name: breaking-change
+  color: d93f0b
+  description: Changes CLI/config behaviour incompatibly
+- name: question
+  color: d876e3
+  description: Further information is requested

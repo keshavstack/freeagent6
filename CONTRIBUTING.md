@@ -44,7 +44,7 @@ mypy freeagent6                              # types (config in pyproject.toml)
 python -m freeagent6 scan-secrets .          # secret scan
 ```
 
-CI runs the same checks on Python 3.10–3.13, plus CodeQL. A green local run
+CI runs the same checks on Python 3.10–3.14, plus CodeQL. A green local run
 of the five commands above is the fastest path to a green PR.
 
 ## Making changes
