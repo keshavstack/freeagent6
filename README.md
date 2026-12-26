@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="assets/hero.svg" alt="FreeAgent6 — Claude-class AI coding for $0, local models and free tiers, 175 tests, MIT" width="100%">
+  <img src="assets/hero-v3.svg" alt="FreeAgent6 — Claude-class AI coding for $0, local models and free tiers, 175 tests, MIT" width="100%">
 </p>
 
 <p align="center">
