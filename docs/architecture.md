@@ -6,6 +6,8 @@ in an afternoon — that is a feature, not a limitation.
 
 ## Overview
 
+![FreeAgent6 architecture: CLI drives an agent loop calling a free-first router — Ollama, Gemini, Groq, OpenRouter free tiers, optional paid Anthropic route blocked at $0 budget — with sandboxed tools, sessions, usage tracking and secret scanning supporting the loop](assets/architecture.svg)
+
 ```mermaid
 flowchart TD
     CLI["cli.py<br/>ask / chat / doctor / setup / usage<br/>scan-secrets / demo / models / config<br/>sessions / completions"]

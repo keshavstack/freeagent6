@@ -49,7 +49,7 @@ FreeAgent6's niche is the $0 guarantee itself: stdlib-only Python,
 free-first routing, a hard $0-default budget guard, quota tracking, and a
 secret scanner — auditable in an afternoon. The same free keys work in
 those tools too; use whichever UI you prefer. Full comparison:
-[Research](RESEARCH.md).
+[FreeAgent6 vs the alternatives](comparison.md) and [Research](RESEARCH.md).
 
 ## Why is GitHub Models not a provider?
 
@@ -98,3 +98,9 @@ provider preset with a dated source. See
 [CONTRIBUTING.md](https://github.com/keshavstack/freeagent6/blob/main/CONTRIBUTING.md)
 and [GOVERNANCE.md](https://github.com/keshavstack/freeagent6/blob/main/GOVERNANCE.md).
 Growth is genuine quality only — no fake stars, downloads, or spam, ever.
+
+## Something is broken. Where do I start?
+
+[Troubleshooting](troubleshooting.md) — `freeagent6 doctor` first, then
+the symptom list (no provider, 429s, budget guard, config, blocked
+tools, secret scanner, sessions).
