@@ -18,6 +18,8 @@ you explicitly raise the budget.
     can't pay for AI coding tools: local models first, legitimate free
     tiers second, $0 by default.
 
+![FreeAgent6 workflow: ask, route, confirm, check, commit](assets/workflow.svg)
+
 ## Quickstart
 
 ```bash
@@ -97,3 +99,10 @@ configuration profiles. See [Configuration](configuration.md).
 
 Full model: [Security](security.md). Design: [Architecture](architecture.md).
 Questions: [FAQ](faq.md). Direction: [Roadmap](roadmap.md).
+
+
+## Explore
+
+- [Examples gallery](examples.md) — runnable offline examples with verified output
+- [Releases](releases.md) — what shipped, version by version
+- [Good first issues](good-first-issues.md) — small starter tasks for contributors

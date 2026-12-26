@@ -11,6 +11,8 @@
   <a href="https://keshavstack.vercel.app"><img alt="Website" src="https://img.shields.io/badge/Website-keshavstack.vercel.app-2ee6a8"></a>
   <a href="https://www.instagram.com/keshavstack.dev/"><img alt="Instagram" src="https://img.shields.io/badge/Instagram-%40keshavstack.dev-E4405F?logo=instagram&logoColor=white"></a>
   <img alt="Runtime dependencies: none" src="https://img.shields.io/badge/runtime%20deps-none-lightgrey.svg">
+  <a href="https://github.com/keshavstack/freeagent6/releases"><img alt="Latest release" src="https://img.shields.io/github/v/release/keshavstack/freeagent6?style=flat"></a>
+  <a href="https://github.com/keshavstack/freeagent6/commits/main"><img alt="Last commit" src="https://img.shields.io/github/last-commit/keshavstack/freeagent6?style=flat"></a>
 </p>
 
 <p align="center">
@@ -30,6 +32,7 @@
   <a href="#providers-and-free-tiers">Providers</a> ·
   <a href="#configuration">Configuration</a> ·
   <a href="#demo">Demo</a> ·
+  <a href="#examples">Examples</a> ·
   <a href="#faq">FAQ</a> ·
   <a href="#contributing">Contributing</a>
 </p>
@@ -262,6 +265,33 @@ Monthly budget guard: $0.00 (spent this month: $0.0000)
 ```
 
 Every "not ready" line tells you the exact fix. That is deliberate.
+
+## Examples
+
+<p align="center">
+  <img src="assets/workflow.svg" alt="Workflow: ask, free-first route, confirm diff, check gate, commit — $0 budget guard" width="100%">
+</p>
+
+Five runnable, offline, $0 examples — verified outputs in the
+[examples gallery](examples/README.md):
+
+| Example | Shows |
+|---|---|
+| `mock_agent.py` | Full agent loop + tool calls, offline |
+| `router_fallback.py` | Automatic fallback when a provider returns HTTP 429 |
+| `usage_export.py` | Local usage log exported as CSV |
+| `review_offline.py` | Deterministic offline diff-review findings |
+| `precommit_check.py` | The `check` gate: secrets fail, FIXME warns |
+
+```bash
+PYTHONPATH=. python examples/router_fallback.py
+# fallback after route-a: HTTP 429: rate limited (mock)
+# Answered by the fallback route.  cost=$0.00
+```
+
+New here? Start with the gallery, then the
+[command reference](docs/commands.md) and
+[good first issues](docs/good-first-issues.md).
 
 ## Usage
 

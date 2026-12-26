@@ -1,0 +1,35 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 340" role="img" aria-label="FreeAgent6 workflow: task, free-first router, confirm-gated tools, check gate, commit">
+<defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#0b1220"/><stop offset="1" stop-color="#10231c"/></linearGradient>
+<linearGradient id="a" x1="0" x2="1"><stop offset="0" stop-color="#2ee6a8"/><stop offset="1" stop-color="#38bdf8"/></linearGradient></defs>
+<rect width="1200" height="340" rx="24" fill="url(#g)"/>
+<text x="48" y="58" font-family="ui-monospace,Menlo,monospace" font-size="26" font-weight="700" fill="#f8fafc">One task, end to end — <tspan fill="#2ee6a8">$0 by default</tspan></text>
+<text x="48" y="88" font-family="system-ui,sans-serif" font-size="16" fill="#94a3b8">Every write is previewed and confirmed. Every commit can be gated offline.</text>
+<g font-family="system-ui,sans-serif">
+<rect x="48" y="130" width="192" height="118" rx="16" fill="#0f172a" stroke="#38bdf8" stroke-opacity=".65"/>
+<circle cx="76" cy="162" r="7" fill="#38bdf8"><animate attributeName="opacity" values="1;.35;1" dur="2.4s" begin="0.0s" repeatCount="indefinite"/></circle>
+<text x="94" y="169" font-size="17" font-weight="700" fill="#f8fafc">1 · ASK</text>
+<text x="68" y="205" font-size="14.5" fill="#cbd5e1">freeagent6 ask …</text>
+<path d="M244 189 H268" stroke="url(#a)" stroke-width="3" stroke-linecap="round"/><circle r="4.5" fill="#2ee6a8"><animateMotion dur="1.6s" begin="0.0s" repeatCount="indefinite" path="M244 189 H268"/></circle>
+<rect x="272" y="130" width="192" height="118" rx="16" fill="#0f172a" stroke="#2ee6a8" stroke-opacity=".65"/>
+<circle cx="300" cy="162" r="7" fill="#2ee6a8"><animate attributeName="opacity" values="1;.35;1" dur="2.4s" begin="0.35s" repeatCount="indefinite"/></circle>
+<text x="318" y="169" font-size="17" font-weight="700" fill="#f8fafc">2 · ROUTE</text>
+<text x="292" y="205" font-size="14.5" fill="#cbd5e1">Ollama → free tiers</text>
+<path d="M468 189 H492" stroke="url(#a)" stroke-width="3" stroke-linecap="round"/><circle r="4.5" fill="#2ee6a8"><animateMotion dur="1.6s" begin="0.3s" repeatCount="indefinite" path="M468 189 H492"/></circle>
+<rect x="496" y="130" width="192" height="118" rx="16" fill="#0f172a" stroke="#fbbf24" stroke-opacity=".65"/>
+<circle cx="524" cy="162" r="7" fill="#fbbf24"><animate attributeName="opacity" values="1;.35;1" dur="2.4s" begin="0.7s" repeatCount="indefinite"/></circle>
+<text x="542" y="169" font-size="17" font-weight="700" fill="#f8fafc">3 · CONFIRM</text>
+<text x="516" y="205" font-size="14.5" fill="#cbd5e1">diff preview first</text>
+<path d="M692 189 H716" stroke="url(#a)" stroke-width="3" stroke-linecap="round"/><circle r="4.5" fill="#2ee6a8"><animateMotion dur="1.6s" begin="0.6s" repeatCount="indefinite" path="M692 189 H716"/></circle>
+<rect x="720" y="130" width="192" height="118" rx="16" fill="#0f172a" stroke="#fb7185" stroke-opacity=".65"/>
+<circle cx="748" cy="162" r="7" fill="#fb7185"><animate attributeName="opacity" values="1;.35;1" dur="2.4s" begin="1.0499999999999998s" repeatCount="indefinite"/></circle>
+<text x="766" y="169" font-size="17" font-weight="700" fill="#f8fafc">4 · CHECK</text>
+<text x="740" y="205" font-size="14.5" fill="#cbd5e1">secrets · FIXME · size</text>
+<path d="M916 189 H940" stroke="url(#a)" stroke-width="3" stroke-linecap="round"/><circle r="4.5" fill="#2ee6a8"><animateMotion dur="1.6s" begin="0.8999999999999999s" repeatCount="indefinite" path="M916 189 H940"/></circle>
+<rect x="944" y="130" width="192" height="118" rx="16" fill="#0f172a" stroke="#a78bfa" stroke-opacity=".65"/>
+<circle cx="972" cy="162" r="7" fill="#a78bfa"><animate attributeName="opacity" values="1;.35;1" dur="2.4s" begin="1.4s" repeatCount="indefinite"/></circle>
+<text x="990" y="169" font-size="17" font-weight="700" fill="#f8fafc">5 · COMMIT</text>
+<text x="964" y="205" font-size="14.5" fill="#cbd5e1">you ship it</text>
+</g>
+<rect x="48" y="278" width="1104" height="34" rx="17" fill="#052e22" stroke="#2ee6a8" stroke-opacity=".45"/>
+<text x="600" y="300" text-anchor="middle" font-family="ui-monospace,Menlo,monospace" font-size="15" fill="#a7f3d0">budget guard: $0.00 spent · paid routes stay locked until you raise the cap</text>
+</svg>

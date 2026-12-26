@@ -77,7 +77,8 @@ a re-verified provider limit. The rules that keep it honest:
   projects, contributors) is reported with real numbers only. See
   [docs/GROWTH.md](docs/GROWTH.md).
 
-Contributors are welcome to join the loop: pick a small issue, land it
+Contributors are welcome to join the loop: pick a small starter task from
+[docs/good-first-issues.md](docs/good-first-issues.md), land it
 cleanly, repeat. Sustained quality contributions are exactly how
 contributors become maintainers (see GOVERNANCE.md).
 

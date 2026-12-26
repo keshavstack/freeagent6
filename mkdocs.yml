@@ -78,11 +78,14 @@ nav:
       - Providers: providers.md
       - Configuration: configuration.md
       - Command reference: commands.md
+      - Examples gallery: examples.md
   - Reference:
       - Security model: security.md
       - Architecture: architecture.md
       - FAQ: faq.md
       - Roadmap: roadmap.md
+      - Releases: releases.md
+      - Good first issues: good-first-issues.md
   - Research:
       - Free tiers & alternatives research: RESEARCH.md
   - Project:
