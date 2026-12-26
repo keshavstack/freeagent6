@@ -1,0 +1,27 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="360" viewBox="0 0 1200 360" role="img" aria-label="FreeAgent6 — AI coding for $0">
+<defs>
+<linearGradient id="bg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#0a0a0a"/><stop offset=".55" stop-color="#0d1712"/><stop offset="1" stop-color="#14251c"/><animate attributeName="x2" values="1;1.4;1" dur="9s" repeatCount="indefinite"/></linearGradient>
+<linearGradient id="mint" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#2ee6a8"/><stop offset="1" stop-color="#ffb454"/></linearGradient>
+<pattern id="grid" width="40" height="40" patternUnits="userSpaceOnUse"><path d="M40 0H0V40" fill="none" stroke="#2ee6a8" stroke-opacity=".07"/></pattern>
+<clipPath id="type"><rect x="70" y="168" height="42" width="0"><animate attributeName="width" values="0;620;620;0" keyTimes="0;.45;.92;1" dur="7s" repeatCount="indefinite"/></rect></clipPath>
+</defs>
+<rect width="1200" height="360" rx="24" fill="url(#bg)"/><rect width="1200" height="360" rx="24" fill="url(#grid)"/>
+<circle cx="1030" cy="70" r="190" fill="#2ee6a8" opacity=".10"><animate attributeName="r" values="170;205;170" dur="6s" repeatCount="indefinite"/></circle>
+<circle cx="1130" cy="310" r="120" fill="#ffb454" opacity=".09"><animate attributeName="cy" values="310;280;310" dur="7s" repeatCount="indefinite"/></circle>
+<g font-family="Segoe UI,Arial,sans-serif">
+<text x="70" y="78" font-size="17" letter-spacing="5" fill="#ffb454" font-weight="700">OPEN SOURCE · MIT · PYTHON 3.10+</text>
+<text x="68" y="152" font-size="82" font-weight="850" fill="#f4efe3">FreeAgent<tspan fill="#2ee6a8">6</tspan></text>
+<g clip-path="url(#type)"><text x="70" y="200" font-family="Consolas,Menlo,monospace" font-size="27" fill="#2ee6a8">&gt; Claude-class AI coding for $0</text></g>
+<rect x="692" y="176" width="13" height="28" fill="#2ee6a8"><animate attributeName="opacity" values="1;0;1" dur="1s" repeatCount="indefinite"/></rect>
+<text x="70" y="248" font-size="22" fill="#c9c2b2">Local models · Free tiers · Automatic fallback · Zero dependencies</text>
+<g font-size="16" font-weight="700"><rect x="70" y="278" width="150" height="38" rx="19" fill="none" stroke="#2ee6a8"/><text x="98" y="303" fill="#2ee6a8">175 tests</text>
+<rect x="238" y="278" width="170" height="38" rx="19" fill="none" stroke="#ffb454"/><text x="266" y="303" fill="#ffb454">MIT licensed</text>
+<rect x="426" y="278" width="190" height="38" rx="19" fill="none" stroke="#f4efe3" stroke-opacity=".5"/><text x="452" y="303" fill="#f4efe3">Updates 2× daily</text></g>
+</g>
+<g transform="translate(980 185)"><circle r="86" fill="none" stroke="#2ee6a8" stroke-opacity=".35" stroke-dasharray="5 8"><animateTransform attributeName="transform" type="rotate" from="0" to="360" dur="24s" repeatCount="indefinite"/></circle>
+<circle r="58" fill="none" stroke="#ffb454" stroke-opacity=".3"><animateTransform attributeName="transform" type="rotate" from="360" to="0" dur="18s" repeatCount="indefinite"/></circle>
+<text text-anchor="middle" dy="12" font-family="Consolas,monospace" font-size="42" font-weight="800" fill="#f4efe3">$0</text>
+<circle cx="86" cy="0" r="7" fill="#2ee6a8"><animateTransform attributeName="transform" type="rotate" from="0" to="360" dur="6s" repeatCount="indefinite"/></circle>
+<circle cx="-58" cy="0" r="5" fill="#ffb454"><animateTransform attributeName="transform" type="rotate" from="360" to="0" dur="4.5s" repeatCount="indefinite"/></circle></g>
+<rect x="70" y="338" width="1060" height="4" rx="2" fill="url(#mint)"><animate attributeName="width" values="180;1060;180" dur="8s" repeatCount="indefinite"/></rect>
+</svg>

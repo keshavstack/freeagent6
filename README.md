@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="assets/banner.svg" alt="FreeAgent6 — AI coding for $0: local models, legitimate free tiers, and a hard budget guard that defaults to zero" width="100%">
+  <img src="assets/hero.svg" alt="FreeAgent6 — Claude-class AI coding for $0, local models and free tiers, 175 tests, MIT" width="100%">
 </p>
 
 <p align="center">
@@ -8,6 +8,8 @@
   <img alt="Python 3.10+" src="https://img.shields.io/badge/Python-3.10%2B-blue.svg">
   <a href="https://github.com/keshavstack/freeagent6/stargazers"><img alt="GitHub stars" src="https://img.shields.io/github/stars/keshavstack/freeagent6?style=flat"></a>
   <img alt="Default cost: $0" src="https://img.shields.io/badge/default%20cost-%240-brightgreen.svg">
+  <a href="https://keshavstack.vercel.app"><img alt="Website" src="https://img.shields.io/badge/Website-keshavstack.vercel.app-2ee6a8"></a>
+  <a href="https://www.instagram.com/keshavstack.dev/"><img alt="Instagram" src="https://img.shields.io/badge/Instagram-%40keshavstack.dev-E4405F?logo=instagram&logoColor=white"></a>
   <img alt="Runtime dependencies: none" src="https://img.shields.io/badge/runtime%20deps-none-lightgrey.svg">
 </p>
 
@@ -27,7 +29,9 @@
   <a href="#usage">Usage</a> ·
   <a href="#providers-and-free-tiers">Providers</a> ·
   <a href="#configuration">Configuration</a> ·
-  <a href="#faq">FAQ</a>
+  <a href="#demo">Demo</a> ·
+  <a href="#faq">FAQ</a> ·
+  <a href="#contributing">Contributing</a>
 </p>
 
 > **Honest up front:** FreeAgent6 does **not provide access to Claude**.
@@ -38,6 +42,29 @@
 > It is built for developers who can't pay for AI coding tools, and it does
 > not bypass payment, abuse promotions, farm accounts, or use anyone
 > else's keys. See [what "$0" actually means](#what-0-actually-means).
+
+
+<p align="center">
+  <img src="assets/terminal-demo.svg" alt="Animated terminal: freeagent6 doctor, check PASS, usage $0.0000 with budget guard on" width="92%">
+</p>
+
+## ⚡ Why FreeAgent6?
+
+| | |
+|---|---|
+| 💸 **$0 by design** | Hard budget guard defaults to **$0** — paid routes are never called unless you raise the cap |
+| 🧭 **Free-first router** | Ollama → Gemini → Groq → OpenRouter `:free`, automatic fallback on rate limits |
+| 🔐 **Safe by default** | Secret scanner, pre-commit `check` gate, diff preview, confirm-gated sandboxed tools |
+| 🪶 **Zero dependencies** | Pure Python 3.10+ stdlib — nothing to install, nothing to break |
+| 🧪 **175 tests** | Offline commands, CI on Python 3.10–3.14, secret scan on every push |
+| 🔁 **Built in public** | Updates twice a day by [Keshav](https://keshavstack.vercel.app) — bug hunts first, then features |
+
+<p align="center">
+  <img src="assets/router.svg" alt="How the $0 router works: Ollama, Gemini, Groq and OpenRouter behind a $0 budget guard" width="100%">
+</p>
+
+> Rate-limited on one route? The next one answers. That is the whole trick —
+> legitimate free tiers, stacked, with a guard that refuses to spend.
 
 ---
 
@@ -506,6 +533,8 @@ Google products — so read each provider's terms before sending sensitive code.
 
 ## Contributing
 
+<p align="center"><a href="https://github.com/keshavstack/freeagent6"><img src="assets/cta.svg" alt="Star FreeAgent6 — help developers find $0 AI coding" width="100%"></a></p>
+
 Contributions are welcome — especially verified free-tier updates, small-model
 prompting improvements, tests, and docs. Please read
 [CONTRIBUTING.md](CONTRIBUTING.md) first. The ground rules that keep this
@@ -543,3 +572,12 @@ abuse promotions. Free-tier limits quoted here were verified in December
 2026 and will
 drift; check each provider before depending on them. Cost figures shown by
 the tool are estimates, not billing records.
+
+---
+
+<p align="center">
+  Built in public by <a href="https://keshavstack.vercel.app">Keshav</a> ·
+  <a href="https://www.instagram.com/keshavstack.dev/">@keshavstack.dev</a> ·
+  <a href="https://github.com/keshavstack/freeagent6">github.com/keshavstack/freeagent6</a><br>
+  <sub>$0 by design · Real numbers only · No fake stars, downloads, or engagement — ever</sub>
+</p>

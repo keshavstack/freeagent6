@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="170" viewBox="0 0 1200 170" role="img" aria-label="Star FreeAgent6 or open an issue">
+<rect width="1200" height="170" rx="20" fill="#0a0a0a"/><rect x="2" y="2" width="1196" height="166" rx="19" fill="none" stroke="#2ee6a8" stroke-opacity=".6"/>
+<g font-family="Segoe UI,Arial,sans-serif" text-anchor="middle"><text x="600" y="68" font-size="32" font-weight="850" fill="#f4efe3">⭐ Star FreeAgent6 — help developers find $0 AI coding</text>
+<text x="600" y="112" font-size="20" fill="#c9c2b2">Issues, ideas and PRs welcome · Building in public, twice a day</text></g>
+<circle cx="90" cy="85" r="9" fill="#ffb454"><animate attributeName="r" values="6;13;6" dur="2s" repeatCount="indefinite"/></circle>
+<circle cx="1110" cy="85" r="9" fill="#2ee6a8"><animate attributeName="r" values="13;6;13" dur="2s" repeatCount="indefinite"/></circle></svg>
