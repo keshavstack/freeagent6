@@ -1,27 +1,88 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="360" viewBox="0 0 1200 360" role="img" aria-label="FreeAgent6 — AI coding for $0">
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="420" viewBox="0 0 1200 420" role="img" aria-label="FreeAgent6 — Claude-class AI coding for $0">
 <defs>
-<linearGradient id="bg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#0a0a0a"/><stop offset=".55" stop-color="#0d1712"/><stop offset="1" stop-color="#14251c"/><animate attributeName="x2" values="1;1.4;1" dur="9s" repeatCount="indefinite"/></linearGradient>
-<linearGradient id="mint" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#2ee6a8"/><stop offset="1" stop-color="#ffb454"/></linearGradient>
-<pattern id="grid" width="40" height="40" patternUnits="userSpaceOnUse"><path d="M40 0H0V40" fill="none" stroke="#2ee6a8" stroke-opacity=".07"/></pattern>
-<clipPath id="type"><rect x="70" y="168" height="42" width="0"><animate attributeName="width" values="0;620;620;0" keyTimes="0;.45;.92;1" dur="7s" repeatCount="indefinite"/></rect></clipPath>
+<linearGradient id="bg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#0b0d0c"/><stop offset=".6" stop-color="#0e1411"/><stop offset="1" stop-color="#101a14"/></linearGradient>
+<linearGradient id="glass" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#ffffff" stop-opacity=".14"/><stop offset=".45" stop-color="#ffffff" stop-opacity=".05"/><stop offset="1" stop-color="#2ee6a8" stop-opacity=".07"/></linearGradient>
+<linearGradient id="edge" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#ffffff" stop-opacity=".55"/><stop offset=".5" stop-color="#2ee6a8" stop-opacity=".35"/><stop offset="1" stop-color="#ffffff" stop-opacity=".08"/></linearGradient>
+<linearGradient id="shine" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#fff" stop-opacity="0"/><stop offset=".5" stop-color="#fff" stop-opacity=".16"/><stop offset="1" stop-color="#fff" stop-opacity="0"/></linearGradient>
+<radialGradient id="glow" cx=".5" cy=".5" r=".5"><stop offset="0" stop-color="#2ee6a8" stop-opacity=".28"/><stop offset="1" stop-color="#2ee6a8" stop-opacity="0"/></radialGradient>
+<filter id="shadow" x="-40%" y="-40%" width="180%" height="180%"><feDropShadow dx="0" dy="22" stdDeviation="18" flood-color="#000" flood-opacity=".55"/></filter>
+<filter id="soft" x="-40%" y="-40%" width="180%" height="180%"><feDropShadow dx="0" dy="10" stdDeviation="10" flood-color="#000" flood-opacity=".45"/></filter>
+<clipPath id="cardClip"><rect x="650" y="78" width="440" height="264" rx="18"/></clipPath>
+<clipPath id="frame"><rect width="1200" height="420" rx="24"/></clipPath>
 </defs>
-<rect width="1200" height="360" rx="24" fill="url(#bg)"/><rect width="1200" height="360" rx="24" fill="url(#grid)"/>
-<circle cx="1030" cy="70" r="190" fill="#2ee6a8" opacity=".10"><animate attributeName="r" values="170;205;170" dur="6s" repeatCount="indefinite"/></circle>
-<circle cx="1130" cy="310" r="120" fill="#ffb454" opacity=".09"><animate attributeName="cy" values="310;280;310" dur="7s" repeatCount="indefinite"/></circle>
-<g font-family="Segoe UI,Arial,sans-serif">
-<text x="70" y="78" font-size="17" letter-spacing="5" fill="#ffb454" font-weight="700">OPEN SOURCE · MIT · PYTHON 3.10+</text>
-<text x="68" y="152" font-size="82" font-weight="850" fill="#f4efe3">FreeAgent<tspan fill="#2ee6a8">6</tspan></text>
-<g clip-path="url(#type)"><text x="70" y="200" font-family="Consolas,Menlo,monospace" font-size="27" fill="#2ee6a8">&gt; Claude-class AI coding for $0</text></g>
-<rect x="692" y="176" width="13" height="28" fill="#2ee6a8"><animate attributeName="opacity" values="1;0;1" dur="1s" repeatCount="indefinite"/></rect>
-<text x="70" y="248" font-size="22" fill="#c9c2b2">Local models · Free tiers · Automatic fallback · Zero dependencies</text>
-<g font-size="16" font-weight="700"><rect x="70" y="278" width="150" height="38" rx="19" fill="none" stroke="#2ee6a8"/><text x="98" y="303" fill="#2ee6a8">175 tests</text>
-<rect x="238" y="278" width="170" height="38" rx="19" fill="none" stroke="#ffb454"/><text x="266" y="303" fill="#ffb454">MIT licensed</text>
-<rect x="426" y="278" width="190" height="38" rx="19" fill="none" stroke="#f4efe3" stroke-opacity=".5"/><text x="452" y="303" fill="#f4efe3">Updates 2× daily</text></g>
+<g clip-path="url(#frame)">
+<rect width="1200" height="420" fill="url(#bg)"/>
+<!-- perspective floor -->
+<g stroke="#2ee6a8" stroke-opacity=".10">
+<path d="M0 420 L420 300 M180 420 L520 300 M380 420 L620 300 M600 420 L720 300 M840 420 L820 300 M1080 420 L920 300 M1200 420 L1020 300"/>
+<path d="M0 392 H1200 M0 362 H1200" stroke-opacity=".06"/>
 </g>
-<g transform="translate(980 185)"><circle r="86" fill="none" stroke="#2ee6a8" stroke-opacity=".35" stroke-dasharray="5 8"><animateTransform attributeName="transform" type="rotate" from="0" to="360" dur="24s" repeatCount="indefinite"/></circle>
-<circle r="58" fill="none" stroke="#ffb454" stroke-opacity=".3"><animateTransform attributeName="transform" type="rotate" from="360" to="0" dur="18s" repeatCount="indefinite"/></circle>
-<text text-anchor="middle" dy="12" font-family="Consolas,monospace" font-size="42" font-weight="800" fill="#f4efe3">$0</text>
-<circle cx="86" cy="0" r="7" fill="#2ee6a8"><animateTransform attributeName="transform" type="rotate" from="0" to="360" dur="6s" repeatCount="indefinite"/></circle>
-<circle cx="-58" cy="0" r="5" fill="#ffb454"><animateTransform attributeName="transform" type="rotate" from="360" to="0" dur="4.5s" repeatCount="indefinite"/></circle></g>
-<rect x="70" y="338" width="1060" height="4" rx="2" fill="url(#mint)"><animate attributeName="width" values="180;1060;180" dur="8s" repeatCount="indefinite"/></rect>
+<ellipse cx="880" cy="205" rx="330" ry="190" fill="url(#glow)"/>
+<!-- orbit ring behind card -->
+<g fill="none" stroke="#2ee6a8" stroke-opacity=".28">
+<ellipse cx="872" cy="212" rx="292" ry="104" transform="rotate(-14 872 212)"/>
+<ellipse cx="872" cy="212" rx="292" ry="104" transform="rotate(-14 872 212)" stroke-dasharray="3 14" stroke-opacity=".5">
+<animate attributeName="stroke-dashoffset" values="0;-170" dur="14s" repeatCount="indefinite"/></ellipse>
+</g>
+<!-- route nodes on orbit -->
+<g font-family="Segoe UI,Arial,sans-serif" font-size="13" font-weight="650">
+<g><circle cx="612" cy="150" r="5" fill="#2ee6a8"/><rect x="560" y="112" width="104" height="30" rx="15" fill="#111713" stroke="#ffffff" stroke-opacity=".16" filter="url(#soft)"/><text x="612" y="132" text-anchor="middle" fill="#e8f5ee">Ollama</text>
+<animateTransform attributeName="transform" type="translate" values="0 0;0 -7;0 0" dur="5s" repeatCount="indefinite"/></g>
+<g><circle cx="1128" cy="150" r="5" fill="#ffb454"/><rect x="1072" y="112" width="104" height="30" rx="15" fill="#111713" stroke="#ffffff" stroke-opacity=".16" filter="url(#soft)"/><text x="1124" y="132" text-anchor="middle" fill="#e8f5ee">Gemini</text>
+<animateTransform attributeName="transform" type="translate" values="0 0;0 7;0 0" dur="6s" repeatCount="indefinite"/></g>
+<g><circle cx="1132" cy="300" r="5" fill="#2ee6a8"/><rect x="1076" y="306" width="104" height="30" rx="15" fill="#111713" stroke="#ffffff" stroke-opacity=".16" filter="url(#soft)"/><text x="1128" y="326" text-anchor="middle" fill="#e8f5ee">Groq</text>
+<animateTransform attributeName="transform" type="translate" values="0 0;0 -6;0 0" dur="5.5s" repeatCount="indefinite"/></g>
+</g>
+<!-- layered depth cards -->
+<g transform="rotate(-4 870 210)">
+<rect x="674" y="96" width="440" height="264" rx="18" fill="#0d1511" stroke="#2ee6a8" stroke-opacity=".22"/>
+</g>
+<g transform="rotate(3 870 210)">
+<rect x="662" y="88" width="440" height="264" rx="18" fill="#101a14" stroke="#ffffff" stroke-opacity=".12"/>
+</g>
+<!-- main glass terminal, slight 3D tilt via skew -->
+<g filter="url(#shadow)">
+<g transform="translate(650 78) skewY(-1.2)">
+<rect width="440" height="264" rx="18" fill="#0c100e"/>
+<rect width="440" height="264" rx="18" fill="url(#glass)"/>
+<rect width="440" height="264" rx="18" fill="none" stroke="url(#edge)" stroke-width="1.4"/>
+<rect width="440" height="44" rx="18" fill="#ffffff" fill-opacity=".045"/>
+<path d="M0 44 H440" stroke="#ffffff" stroke-opacity=".10"/>
+<circle cx="24" cy="22" r="6" fill="#ff5f57"/><circle cx="46" cy="22" r="6" fill="#febc2e"/><circle cx="68" cy="22" r="6" fill="#28c840"/>
+<text x="92" y="27" font-family="Consolas,Menlo,monospace" font-size="13" fill="#9fb3a8">freeagent6 — zsh</text>
+<g font-family="Consolas,Menlo,monospace" font-size="16">
+<text x="28" y="86" fill="#2ee6a8">$</text><text x="50" y="86" fill="#f2f5f2">freeagent6 check</text>
+<text x="28" y="118" fill="#8fa89a">secrets</text><text x="150" y="118" fill="#2ee6a8">PASS</text>
+<text x="28" y="146" fill="#8fa89a">tests</text><text x="150" y="146" fill="#f2f5f2">175 passed</text>
+<text x="28" y="184" fill="#2ee6a8">$</text><text x="50" y="184" fill="#f2f5f2">freeagent6 usage</text>
+<text x="28" y="216" fill="#8fa89a">spent today</text><text x="190" y="216" font-size="22" font-weight="700" fill="#2ee6a8">$0.0000</text>
+</g>
+<rect x="28" y="232" width="384" height="6" rx="3" fill="#ffffff" fill-opacity=".08"/>
+<rect x="28" y="232" width="384" height="6" rx="3" fill="#2ee6a8"><animate attributeName="width" values="0;384;384" keyTimes="0;.55;1" dur="6s" repeatCount="indefinite"/></rect>
+</g>
+</g>
+<!-- specular sweep -->
+<g clip-path="url(#cardClip)"><rect x="560" y="40" width="130" height="340" fill="url(#shine)" transform="rotate(18 625 210)">
+<animate attributeName="x" values="520;1120;1120" keyTimes="0;.45;1" dur="7s" repeatCount="indefinite"/></rect></g>
+<!-- floating $0 chip -->
+<g filter="url(#soft)"><rect x="588" y="282" width="154" height="46" rx="23" fill="#0f1a13" stroke="#2ee6a8" stroke-opacity=".45"/>
+<text x="665" y="312" text-anchor="middle" font-family="Segoe UI,Arial,sans-serif" font-size="17" font-weight="750" fill="#2ee6a8">$0 budget guard</text>
+<animateTransform attributeName="transform" type="translate" values="0 0;0 -8;0 0" dur="4.5s" repeatCount="indefinite"/></g>
+<!-- left copy -->
+<g font-family="Segoe UI,Arial,sans-serif">
+<rect x="72" y="66" width="34" height="34" rx="9" fill="#0f1a13" stroke="#2ee6a8" stroke-opacity=".5"/>
+<text x="89" y="90" text-anchor="middle" font-family="Consolas,monospace" font-size="17" font-weight="700" fill="#2ee6a8">&gt;_</text>
+<text x="120" y="89" font-size="14" letter-spacing="3.5" font-weight="700" fill="#9fb3a8">OPEN SOURCE · MIT</text>
+<text x="70" y="172" font-size="76" font-weight="820" letter-spacing="-2" fill="#f4efe3">FreeAgent<tspan fill="#2ee6a8">6</tspan></text>
+<text x="72" y="216" font-size="27" font-weight="650" fill="#e8f5ee">Claude-class AI coding for $0.</text>
+<text x="72" y="252" font-size="18" fill="#9fb3a8">Local models. Free tiers. Automatic fallback.</text>
+<text x="72" y="280" font-size="18" fill="#9fb3a8">A hard budget guard that defaults to zero.</text>
+<g font-size="14" font-weight="650">
+<rect x="72" y="312" width="118" height="34" rx="17" fill="#ffffff" fill-opacity=".05" stroke="#ffffff" stroke-opacity=".14"/><text x="131" y="334" text-anchor="middle" fill="#e8f5ee">175 tests</text>
+<rect x="202" y="312" width="154" height="34" rx="17" fill="#ffffff" fill-opacity=".05" stroke="#ffffff" stroke-opacity=".14"/><text x="279" y="334" text-anchor="middle" fill="#e8f5ee">Zero dependencies</text>
+<rect x="368" y="312" width="118" height="34" rx="17" fill="#ffffff" fill-opacity=".05" stroke="#ffffff" stroke-opacity=".14"/><text x="427" y="334" text-anchor="middle" fill="#e8f5ee">Python 3.10+</text>
+</g>
+</g>
+<rect width="1200" height="420" rx="24" fill="none" stroke="#ffffff" stroke-opacity=".10"/>
+</g>
 </svg>
