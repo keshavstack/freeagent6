@@ -92,6 +92,9 @@ class SessionStore:
             data = json.loads(path.read_text())
         except json.JSONDecodeError as e:
             raise ValueError(f"corrupt session file {path}: {e}") from e
+        if not isinstance(data, dict):
+            raise ValueError(
+                f"corrupt session file {path}: expected a JSON object")
         messages = data.get("messages", [])
         if not isinstance(messages, list) or not all(
                 isinstance(m, dict) and "role" in m and "content" in m
@@ -120,6 +123,24 @@ class SessionStore:
             except (ValueError, FileNotFoundError):
                 continue  # skip corrupt files rather than breaking the listing
         out.sort(key=lambda s: s["updated_at"], reverse=True)
+        return out
+
+    def corrupt(self) -> list[dict[str, Any]]:
+        """Session files that exist but cannot be loaded, with the reason.
+
+        Listing must never silently hide these: a user whose only session
+        is corrupt should learn that, not be told they have none. Corrupt
+        files are reported, never deleted automatically.
+        """
+        if not self.root.is_dir():
+            return []
+        out: list[dict[str, Any]] = []
+        for path in sorted(self.root.glob("*.json")):
+            try:
+                self.load(path.stem)
+            except (ValueError, FileNotFoundError) as e:
+                out.append({"id": path.stem, "file": str(path),
+                            "error": str(e)})
         return out
 
 

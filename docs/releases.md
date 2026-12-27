@@ -16,6 +16,7 @@ downloadable releases are on
 
 | Version | Theme |
 |---|---|
+| 0.5.1 | Scriptable `doctor` exit codes, corrupt-session reporting, finite-number flag validation |
 | 0.5.0 | Repo `stats`, portable config (export/import/diff), budget alerts + forecast, offline toolbox (`check`/`todo`/`changelog`) |
 | 0.4.0 | `review` + `test` runner, `--context` files, usage dashboard |
 | 0.3.0 | `init` project context, streaming, atomic multi-file edits |

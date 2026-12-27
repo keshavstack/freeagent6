@@ -517,7 +517,8 @@ class CliTests(CleanEnvTestCase):
     def test_sessions_empty_json(self):
         code, out, _ = self.run_cli(["sessions", "--json"])
         self.assertEqual(code, 0)
-        self.assertEqual(json.loads(out), {"sessions": []})
+        # "corrupt" (v0.5.1) lists unreadable session files; empty here.
+        self.assertEqual(json.loads(out), {"sessions": [], "corrupt": []})
         code, out, _ = self.run_cli(["sessions"])
         self.assertIn("No saved sessions", out)
 

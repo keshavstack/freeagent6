@@ -13,6 +13,7 @@ with `PYTHONPATH=.` exactly as shown:
 | `repo_stats.py` | Offline repo stats: files/lines by language, largest files, test estimate |
 | `budget_alert.py` | Budget-alert warnings, including paid spend at the $0 default |
 | `precommit_check.py` | The `check` gate: secrets fail, FIXME warns (fails with `--strict`) |
+| `doctor_gate.py` | Gating a script/CI job on $0 readiness via `doctor`'s exit code |
 
 > Verified by running every example below. Outputs are real; dates and
 > token counts in the usage export will differ on your machine.
@@ -84,7 +85,7 @@ $ PYTHONPATH=. python examples/repo_stats.py
   Python         30 files     6,749 lines
   Markdown       23 files     3,181 lines
   ...
-~209 tests estimated in 9 test file(s)
+~216 tests estimated in 10 test file(s)
 ```
 
 ## Budget alerts — `budget_alert.py`
@@ -105,3 +106,17 @@ $5 budget, alert at $1, $1.30 spent: month spend $1.3000 reached your alert thre
 - [Command reference](../docs/commands.md) — every command and flag
 - [Providers and free tiers](../docs/providers.md) — verified limits
 - [Good first issues](../docs/good-first-issues.md) — small, real starter tasks
+
+## Gate a pipeline on $0 readiness — `doctor_gate.py`
+
+`doctor` exits 0 when a free route is ready, 1 when none is:
+
+```console
+$ PYTHONPATH=. python examples/doctor_gate.py
+No $0 route ready yet. Run `freeagent6 setup`, or start Ollama: `ollama pull qwen3-coder && ollama serve`.
+$ echo $?
+1
+```
+
+(With Ollama running or a free-tier key set, it prints the ready
+verdict and exits 0.)

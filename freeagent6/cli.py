@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import math
 import sys
 from pathlib import Path
 from typing import Any
@@ -180,7 +181,8 @@ def cmd_doctor(args: argparse.Namespace) -> int:
     ready_free = sum(1 for i in providers if i["ready"] and i["free"])
     alert = budget_alert(usage.month_spend(), cfg.monthly_budget_usd,
                          cfg.budget_alert_usd)
-    payload = {"version": __version__, "profile": cfg.profile,
+    payload = {"ok": ready_free > 0, "version": __version__,
+               "profile": cfg.profile,
                "monthly_budget_usd": cfg.monthly_budget_usd,
                "budget_alert_usd": cfg.budget_alert_usd,
                "alert": alert,
@@ -188,7 +190,9 @@ def cmd_doctor(args: argparse.Namespace) -> int:
                "ready_free_routes": ready_free, "providers": providers}
     if args.json:
         _emit_json(payload)
-        return 0
+        # Scripts/CI can gate on this: 0 = a $0 route is ready,
+        # 1 = no free route ready (payload above says why).
+        return 0 if ready_free else 1
     print(f"FreeAgent6 {__version__} doctor"
           + (f" (profile: {cfg.profile})" if cfg.profile else ""))
     print(f"Monthly budget guard: ${cfg.monthly_budget_usd:.2f} "
@@ -231,7 +235,7 @@ def cmd_doctor(args: argparse.Namespace) -> int:
               "(router falls back automatically).")
     else:
         print("\nNo free route ready yet. Run `freeagent6 setup`.")
-    return 0
+    return 0 if ready_free else 1
 
 
 def cmd_setup(args: argparse.Namespace) -> int:
@@ -276,8 +280,9 @@ def _usage_alert(args: argparse.Namespace, cfg: Config,
     alert_usd = getattr(args, "alert_usd", None)
     if alert_usd is None:
         alert_usd = cfg.budget_alert_usd
-    if alert_usd is not None and alert_usd < 0:
-        raise ValueError("--alert-usd must be >= 0")
+    if alert_usd is not None and (not math.isfinite(alert_usd)
+                                  or alert_usd < 0):
+        raise ValueError("--alert-usd must be a finite number >= 0")
     return budget_alert(usage.month_spend(month=args.month),
                         cfg.monthly_budget_usd, alert_usd)
 
@@ -591,19 +596,26 @@ def cmd_sessions(args: argparse.Namespace) -> int:
             print("Nothing to prune.")
         return 0
     sessions = store.list()
+    corrupt = store.corrupt()
     if args.json:
-        _emit_json({"sessions": sessions})
+        _emit_json({"sessions": sessions, "corrupt": corrupt})
         return 0
-    if not sessions:
+    if not sessions and not corrupt:
         print("No saved sessions yet. Start one: "
               "freeagent6 ask --session my-session \"...\"")
         return 0
-    print("Saved sessions (most recent first):")
-    for s in sessions:
-        print(f"  {s['id']:<24} {s['messages']:>3} messages  "
-              f"{s.get('chars', 0):>7} chars  {s['title']}")
-    print("\nResume with: freeagent6 ask --session <id> \"...\" "
-          "or freeagent6 chat --session <id>")
+    if sessions:
+        print("Saved sessions (most recent first):")
+        for s in sessions:
+            print(f"  {s['id']:<24} {s['messages']:>3} messages  "
+                  f"{s.get('chars', 0):>7} chars  {s['title']}")
+        print("\nResume with: freeagent6 ask --session <id> \"...\" "
+              "or freeagent6 chat --session <id>")
+    for bad in corrupt:
+        print(f"warning: {bad['error']}; it is left untouched — "
+              "fix it, or "
+              f"delete it with: freeagent6 sessions delete {bad['id']} "
+              "--yes", file=sys.stderr)
     return 0
 
 
@@ -816,6 +828,8 @@ def cmd_changelog(args: argparse.Namespace) -> int:
 
 def cmd_check(args: argparse.Namespace) -> int:
     """Pre-commit gate; exit 1 only on fail, warnings stay advisory."""
+    if not math.isfinite(args.max_file_mb) or args.max_file_mb <= 0:
+        raise ValueError("--max-file-mb must be a finite number > 0")
     result = run_checks(args.path, strict=args.strict,
                         large_file_bytes=int(args.max_file_mb * 1_000_000))
     if args.json:
@@ -959,7 +973,16 @@ def build_parser() -> argparse.ArgumentParser:
     _common(p)
     p.set_defaults(fn=cmd_chat)
 
-    p = sub.add_parser("doctor", help="check free routes and $0 runway")
+    p = sub.add_parser(
+        "doctor", help="check free routes and $0 runway",
+        epilog="examples:\n"
+               "  freeagent6 doctor          # human-readable report\n"
+               "  freeagent6 doctor --json   # for scripts and CI\n"
+               "Exit code is 0 when at least one free ($0) route is "
+               "ready, 1 when none is — so scripts can gate on it. "
+               "The JSON payload carries the same verdict as \"ok\" "
+               "plus \"ready_free_routes\".",
+        formatter_class=argparse.RawDescriptionHelpFormatter)
     p.add_argument("--live", action="store_true",
                    help="also ping remote providers (Ollama is always pinged)")
     p.add_argument("--fix", action="store_true",

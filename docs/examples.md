@@ -80,7 +80,7 @@ $ PYTHONPATH=. python ../examples/repo_stats.py
   Python         30 files     6,749 lines
   Markdown       23 files     3,181 lines
   ...
-~209 tests estimated in 9 test file(s)
+~216 tests estimated in 10 test file(s)
 ```
 
 ## Budget alerts — `budget_alert.py`

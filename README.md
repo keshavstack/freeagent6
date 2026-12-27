@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="assets/hero-v3.svg" alt="FreeAgent6 — Claude-class AI coding for $0, local models and free tiers, 209 tests, MIT" width="100%">
+  <img src="assets/hero-v4.svg" alt="FreeAgent6 — Claude-class AI coding for $0, local models and free tiers, 216 tests, MIT" width="100%">
 </p>
 
 <p align="center">
@@ -59,7 +59,7 @@
 | 🧭 **Free-first router** | Ollama → Gemini → Groq → OpenRouter `:free`, automatic fallback on rate limits |
 | 🔐 **Safe by default** | Secret scanner, pre-commit `check` gate, diff preview, confirm-gated sandboxed tools |
 | 🪶 **Zero dependencies** | Pure Python 3.10+ stdlib — nothing to install, nothing to break |
-| 🧪 **209 tests** | Offline commands, CI on Python 3.10–3.14, secret scan on every push |
+| 🧪 **216 tests** | Offline commands, CI on Python 3.10–3.14, secret scan on every push |
 | 🔁 **Built in public** | Updates twice a day by [Keshav](https://keshavstack.vercel.app) — bug hunts first, then features |
 
 <p align="center">
@@ -91,6 +91,18 @@ people rely on every day: real users, real downloads, real contributors.
 There are no shortcuts in this repo — no fake stars, downloads, accounts,
 or engagement, ever. The growth plan is written down in
 [docs/GROWTH.md](docs/GROWTH.md), including what *not* to do.
+
+## What's new in v0.5.1
+
+- **`doctor` exit codes for scripts/CI** — exits 0 when a free ($0)
+  route is ready, 1 when none is; `--json` carries the same verdict
+  as `"ok"` plus `ready_free_routes`. Gate a pipeline on $0 readiness.
+- **Corrupt sessions are reported, not hidden** — `sessions list`
+  warns about unreadable session files (and lists them under
+  `"corrupt"` in `--json`) instead of claiming you have none.
+- **Finite-number flag validation** — `--alert-usd nan` no longer
+  silently disables the budget alert, and `check --max-file-mb inf`
+  fails with a clear message instead of a traceback.
 
 ## What's new in v0.5.0
 
@@ -522,13 +534,14 @@ Brand assets live in [`assets/`](assets/): [`logo.svg`](assets/logo.svg),
 
 Direction, not promises — dates move, and honest scope beats hype:
 
-- **Now (v0.5.0):** everything from v0.2.0 (sessions, diff preview +
+- **Now (v0.5.1):** everything from v0.2.0 (sessions, diff preview +
   `--dry-run`, profiles, completions, `--json`, fix hints, `doctor --live`)
   plus `init`/`AGENTS.md` project instructions, `commit-msg`, streaming,
   usage CSV export, `doctor --fix`, strict config validation, atomic
   multi-file edits, history compaction, and runnable offline examples —
   plus review/test/context/usage-dashboard (v0.4.0) and
-  stats/config-portability/budget-alerts/todo/changelog (v0.5.0).
+  stats/config-portability/budget-alerts/todo/changelog (v0.5.0), and
+  scriptable `doctor` exit codes + corrupt-session reporting (v0.5.1).
 - **Next:** more verified free-tier presets as they appear (and removal of
   dead ones), better small-model prompting for local Ollama models, richer
   session management, and packaging polish (PyPI releases, signed tags).

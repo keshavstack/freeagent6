@@ -322,7 +322,10 @@ class CliV030Tests(unittest.TestCase):
 
     def test_doctor_fix_suggestions(self) -> None:
         code, out = run_cli(["doctor", "--fix"])
-        self.assertEqual(code, 0)
+        # Exit code now reports readiness (0 = a free route is ready,
+        # 1 = none is), which depends on the machine running the tests;
+        # the deterministic cases live in test_v051.py.
+        self.assertIn(code, (0, 1))
         self.assertIn("Fix suggestions", out)
 
     def test_stream_and_json_rejected(self) -> None:

@@ -7,6 +7,38 @@ breaking CLI/config changes bump the minor version and are called out here).
 
 ## [Unreleased]
 
+## [0.5.1] — 2026-12-27
+
+Scriptable status: `doctor` now tells scripts and CI the truth through
+its exit code, and corrupt local state is reported instead of hidden.
+Still stdlib-only, still $0 by default.
+
+### Added
+
+- `freeagent6 doctor` exit codes: 0 when at least one free ($0) route
+  is ready, 1 when none is — documented in `--help` and
+  `docs/commands.md`, so pipelines can gate on $0 readiness. The
+  `--json` payload gains an `"ok"` boolean carrying the same verdict
+  alongside `ready_free_routes`; stdout stays parseable either way.
+  Runnable example: `examples/doctor_gate.py`.
+
+### Fixed
+
+- `doctor` exited 0 even when no free route was ready, so a script
+  checking `$?` believed $0 coding was available when it was not.
+- `usage --alert-usd nan`/`inf` was silently accepted (every
+  comparison with NaN is false), quietly disabling the budget alert;
+  non-finite values now fail fast with a clear message.
+- `check --max-file-mb inf` crashed with a traceback and `nan` gave a
+  cryptic conversion error; both now fail with
+  `--max-file-mb must be a finite number > 0`.
+- `sessions list` silently hid corrupt session files — with only a
+  corrupt session it claimed "No saved sessions yet". Corrupt files
+  are now warned about by name (and listed under `"corrupt"` in
+  `--json`), never deleted automatically. A session file containing
+  valid JSON that is not an object (e.g. `[]`) also crashed with a
+  traceback instead of the corrupt-session error; fixed.
+
 ## [0.5.0] — 2026-12-26
 
 Repo insight, portable config, and budget alerts — plus a full

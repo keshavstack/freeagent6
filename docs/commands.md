@@ -58,7 +58,9 @@ portable JSON file (messages only — never keys or config);
 `import <file> [--as ID] [--force]` restores it on any machine and
 refuses to overwrite an existing session without `--force`.
 `prune --keep N` deletes all but the N most recently updated
-sessions. `list` shows message and character counts.
+sessions. `list` shows message and character counts, and warns about
+corrupt session files instead of hiding them (they appear under
+`"corrupt"` in `--json` output and are never deleted automatically).
 
 ## Diagnostics and configuration
 
@@ -67,6 +69,15 @@ Which routes are ready, budget state, daily quota usage, and your $0
 runway. `--live` probes remote providers and reports latency.
 `--fix` prints a concrete fix for every unready route and creates the
 local state directory.
+
+**Exit code (for scripts and CI):** 0 when at least one free ($0)
+route is ready, 1 when none is. `--json` carries the same verdict as
+`"ok"` (boolean) alongside `ready_free_routes` (count), so a pipeline
+can gate on $0 readiness without parsing the human report:
+
+```bash
+freeagent6 doctor --json > doctor.json || echo "no $0 route ready"
+```
 
 ### `setup [--non-interactive]`
 Guided links to legitimate free-tier sign-ups. You sign up yourself;
