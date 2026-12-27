@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="assets/hero-v4.svg" alt="FreeAgent6 — Claude-class AI coding for $0, local models and free tiers, 216 tests, MIT" width="100%">
+  <img src="assets/hero-v5.svg" alt="FreeAgent6 — Claude-class AI coding for $0, local models and free tiers, 232 tests, MIT" width="100%">
 </p>
 
 <p align="center">
@@ -59,7 +59,7 @@
 | 🧭 **Free-first router** | Ollama → Gemini → Groq → OpenRouter `:free`, automatic fallback on rate limits |
 | 🔐 **Safe by default** | Secret scanner, pre-commit `check` gate, diff preview, confirm-gated sandboxed tools |
 | 🪶 **Zero dependencies** | Pure Python 3.10+ stdlib — nothing to install, nothing to break |
-| 🧪 **216 tests** | Offline commands, CI on Python 3.10–3.14, secret scan on every push |
+| 🧪 **232 tests** | Offline commands, CI on Python 3.10–3.14, secret scan on every push |
 | 🔁 **Built in public** | Updates twice a day by [Keshav](https://keshavstack.vercel.app) — bug hunts first, then features |
 
 <p align="center">
@@ -91,6 +91,22 @@ people rely on every day: real users, real downloads, real contributors.
 There are no shortcuts in this repo — no fake stars, downloads, accounts,
 or engagement, ever. The growth plan is written down in
 [docs/GROWTH.md](docs/GROWTH.md), including what *not* to do.
+
+## What's new in v0.5.2
+
+- **Shell sandbox escapes closed** — a "safe" read-only prefix used to
+  be enough to run without confirmation, so `find . -delete`,
+  `find . -exec ... +`, `rg --pre ...`, and `cat ../secret` all slipped
+  past the gate. Safe commands are now validated properly: dangerous
+  flags are rejected and every path argument must stay inside the
+  project root (symlinks included), or the command asks first.
+- **`doctor` checks the Ollama model is actually pulled** — a running
+  server with no model used to count as a ready $0 route. It now reports
+  `model-missing`, exits 1, and suggests a coding model sized to your
+  machine's RAM (`ollama_guidance` in `--json`).
+- **Cleaner tool errors** — editing a missing file, writing to a
+  directory, or repeating a file in one `apply_edits` transaction now
+  fails with a clear message instead of a traceback or a silent overwrite.
 
 ## What's new in v0.5.1
 
@@ -534,14 +550,15 @@ Brand assets live in [`assets/`](assets/): [`logo.svg`](assets/logo.svg),
 
 Direction, not promises — dates move, and honest scope beats hype:
 
-- **Now (v0.5.1):** everything from v0.2.0 (sessions, diff preview +
+- **Now (v0.5.2):** everything from v0.2.0 (sessions, diff preview +
   `--dry-run`, profiles, completions, `--json`, fix hints, `doctor --live`)
   plus `init`/`AGENTS.md` project instructions, `commit-msg`, streaming,
   usage CSV export, `doctor --fix`, strict config validation, atomic
   multi-file edits, history compaction, and runnable offline examples —
   plus review/test/context/usage-dashboard (v0.4.0) and
   stats/config-portability/budget-alerts/todo/changelog (v0.5.0), and
-  scriptable `doctor` exit codes + corrupt-session reporting (v0.5.1).
+  scriptable `doctor` exit codes + corrupt-session reporting (v0.5.1), and
+  shell-sandbox hardening + Ollama model guidance in `doctor` (v0.5.2).
 - **Next:** more verified free-tier presets as they appear (and removal of
   dead ones), better small-model prompting for local Ollama models, richer
   session management, and packaging polish (PyPI releases, signed tags).

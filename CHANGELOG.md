@@ -7,6 +7,47 @@ breaking CLI/config changes bump the minor version and are called out here).
 
 ## [Unreleased]
 
+## [0.5.2] — 2026-12-27
+
+Sandbox hardening and honest local-model readiness: read-only shell
+commands can no longer escape the project root or the confirmation
+gate, and `doctor` only counts Ollama as a ready $0 route when the
+configured model is actually pulled. Still stdlib-only, still $0 by
+default.
+
+### Added
+
+- Ollama model guidance in `doctor`: when Ollama is unreachable or the
+  configured model is not pulled, doctor suggests a coding model sized
+  to the machine's RAM (e.g. `qwen2.5-coder:7b` on ~8 GB,
+  `qwen3-coder` on 24 GB+). `--json` gains an `ollama_guidance` object
+  (`ram_gb`, `suggested_model`, `pull_command`, `configured_model`,
+  `model_installed`), and `doctor --fix` uses the RAM-sized model in
+  its fastest-$0-route advice instead of a one-size-fits-all default.
+
+### Fixed
+
+- **Shell sandbox escapes:** a read-only command prefix used to be
+  enough to run without confirmation, so `find . -delete` deleted
+  files, `find . -exec ... +` executed arbitrary commands,
+  `rg --pre ...` ran a preprocessor, and `cat ../secret` (or a symlink
+  pointing outside) read files outside the project root. Safe commands
+  are now parsed and validated: execution/deletion/write flags
+  (`find -exec/-delete`, `rg --pre`, `grep -f`, `git --output`,
+  `tail -f`, …) require confirmation, and every path argument must
+  resolve inside the project root.
+- `doctor` counted Ollama as a ready free route whenever the server
+  answered, even if the configured model was never pulled and every
+  chat would fail. It now checks the pulled-model list: status
+  `model-missing`, `ready: false`, exit 1, with the exact
+  `ollama pull …` fix. An unreadable model list degrades gracefully
+  (previous behaviour, `model_installed: null`).
+- Tool errors that used to crash with tracebacks: `edit_file`/
+  `preview_edit` on a missing file, `write_file` onto a directory, and
+  `apply_edits` repeating the same file in one transaction (which
+  silently overwrote the first edit) now fail with clear messages;
+  nothing is written when a transaction is rejected.
+
 ## [0.5.1] — 2026-12-27
 
 Scriptable status: `doctor` now tells scripts and CI the truth through

@@ -2,18 +2,39 @@
 from __future__ import annotations
 
 import difflib
+import re
+import shlex
 import subprocess
 from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
 # Read-only commands allowed without confirmation. Everything else asks first.
+# A safe prefix alone is NOT enough: `find . -delete`, `find . -exec ... +`,
+# `rg --pre ...`, and `cat ../secret` all start with a "safe" word yet delete
+# files, execute commands, or read outside the sandbox. _is_safe_readonly
+# therefore also rejects dangerous flags and requires every path-like
+# argument to resolve inside the project root.
 SAFE_COMMANDS = {"ls", "pwd", "cat", "head", "tail", "wc", "grep", "rg", "find",
                  "git status", "git diff", "git log", "python3 --version"}
 BLOCKED = ("rm -rf /", "mkfs", "dd if=", ":(){", "shutdown", "reboot")
 # Shell metacharacters: a "safe" read-only prefix must never smuggle a second
 # command, substitution, or redirection past the confirmation gate.
 SHELL_META = (";", "&", "|", ">", "<", "$", "`", "\n", "\r", "\\")
+
+# Flags that turn a read-only command into execution, deletion, or a write,
+# per base command. Matched exactly, as ``--flag=value``, or (for the short
+# ``-f`` pattern-file flag) attached: ``-fFILE``.
+_DANGEROUS_FLAGS: dict[str, tuple[str, ...]] = {
+    "find": ("-exec", "-execdir", "-ok", "-okdir", "-delete",
+             "-fprint", "-fprint0", "-fprintf", "-fls"),
+    "grep": ("-f", "--file", "--open-files-in-pager"),
+    "rg": ("-f", "--file", "--pre", "--pre-glob"),
+    "wc": ("--files0-from",),
+    "git": ("--output", "--ext-diff", "--textconv"),
+    "head": ("--follow",),
+    "tail": ("--follow",),
+}
 
 
 class ToolDenied(Exception):
@@ -76,6 +97,8 @@ class Tools:
     def preview_write(self, path: str, content: str) -> str:
         """Unified diff of writing ``content`` to ``path``; applies nothing."""
         p = self._path(path)
+        if p.is_dir():
+            raise ToolDenied(f"{path} is a directory; write to a file inside it")
         old = p.read_text(errors="replace") if p.is_file() else ""
         return unified_diff(old, content, path) or f"(no changes to {path})\n"
 
@@ -83,7 +106,10 @@ class Tools:
         """Unified diff of replacing ``old`` with ``new``; applies nothing."""
         if not old:
             raise ToolDenied("edit_file 'old' must not be empty")
-        text = self._path(path).read_text(errors="replace")
+        p = self._path(path)
+        if not p.is_file():
+            raise ToolDenied(f"no such file: {path}")
+        text = p.read_text(errors="replace")
         if old not in text:
             raise ToolDenied(f"edit target not found in {path}")
         return unified_diff(text, text.replace(old, new, 1), path)
@@ -118,11 +144,19 @@ class Tools:
         if not isinstance(edits, list) or not edits:
             raise ToolDenied("apply_edits needs a non-empty list of edits")
         plan: list[tuple[Path, str, str | None, str]] = []  # path, rel, old, new
+        seen: set[Path] = set()
         for i, edit in enumerate(edits):
             if not isinstance(edit, dict) or "path" not in edit:
                 raise ToolDenied(f"edit #{i} must be an object with a 'path'")
             rel = str(edit["path"])
             p = self._path(rel)
+            if p in seen:
+                raise ToolDenied(
+                    f"edit #{i} repeats {rel}; one edit per file per "
+                    "transaction (combine them into a single edit)")
+            seen.add(p)
+            if p.is_dir():
+                raise ToolDenied(f"{rel} is a directory; edit a file inside it")
             old = p.read_text(errors="replace") if p.is_file() else None
             if "content" in edit:
                 new = str(edit["content"])
@@ -159,16 +193,80 @@ class Tools:
             raise ToolDenied(f"transaction rolled back: {e}") from e
         return "applied edits: " + ", ".join(rel for _, rel, _, _ in plan)
 
+    def _arg_inside_root(self, token: str) -> bool:
+        """True when ``token``, read as a path, stays in the project root.
+
+        Applied to every non-flag argument of a safe command — including
+        search patterns, which is a deliberate false positive: a pattern
+        that looks like an outside path (``grep /etc/passwd notes.txt``)
+        asks for confirmation instead of running silently.
+        """
+        p = Path(token).expanduser()
+        if not p.is_absolute():
+            p = self.root / p
+        p = p.resolve()
+        return p == self.root or self.root in p.parents
+
+    def _is_safe_readonly(self, command: str) -> bool:
+        """May ``command`` run without confirmation?
+
+        All of: no shell metacharacters, an allowlisted read-only base
+        command, no flag that executes/deletes/writes (``find -exec``,
+        ``rg --pre``, ``git --output`` …), and every argument that could
+        be a path resolves inside the project root (so ``cat ../secret``
+        and ``cat link-to-outside`` ask first, like any other command).
+        """
+        if any(m in command for m in SHELL_META):
+            return False
+        try:
+            argv = shlex.split(command)
+        except ValueError:
+            return False
+        if not argv:
+            return False
+        if argv == ["python3", "--version"]:
+            return True
+        if argv[0] == "git":
+            if len(argv) < 2 or argv[1] not in ("status", "diff", "log"):
+                return False
+            base, args = "git", argv[2:]
+        elif argv[0] in SAFE_COMMANDS:
+            base, args = argv[0], argv[1:]
+        else:
+            return False
+        dangerous = _DANGEROUS_FLAGS.get(base, ())
+        paths_only = False
+        for token in args:
+            if token == "--" and not paths_only:
+                paths_only = True
+                continue
+            if token == "-":
+                return False  # stdin: would hang waiting for input
+            if not paths_only and token.startswith("-"):
+                flag, eq, value = token.partition("=")
+                if any(flag == d for d in dangerous):
+                    return False
+                # grep/rg `-f` reads patterns from a file, including in a
+                # cluster (`-nf`) or attached (`-fFILE`); `-F` is safe.
+                if base in ("grep", "rg") and re.match(r"^-[a-zA-Z]*f", flag):
+                    return False
+                # `tail -f`/`tail -fn 20` would follow forever.
+                if base == "tail" and re.fullmatch(r"-[a-zA-Z]*f[a-zA-Z]*",
+                                                   flag):
+                    return False
+                if eq and value and not self._arg_inside_root(value):
+                    return False
+                continue
+            if not self._arg_inside_root(token):
+                return False
+        return True
+
     def run_shell(self, command: str) -> str:
         if any(b in command for b in BLOCKED):
             raise ToolDenied("blocked command pattern")
         if self.dry_run:
             return f"[dry-run] would run: {command}"
-        stripped = command.strip()
-        safe = not any(m in command for m in SHELL_META) and any(
-            stripped == s or stripped.startswith(s + " ")
-            for s in SAFE_COMMANDS)
-        if not safe:
+        if not self._is_safe_readonly(command):
             self._gate(f"run shell: {command}")
         proc = subprocess.run(command, shell=True, cwd=self.root,
                               capture_output=True, text=True, timeout=120)

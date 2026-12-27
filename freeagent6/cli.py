@@ -38,7 +38,13 @@ from .project import (
     review_diff,
     run_tests,
 )
-from .providers import Message, MockProvider, health
+from .providers import (
+    Message,
+    MockProvider,
+    health,
+    suggest_ollama_model,
+    system_ram_gb,
+)
 from .router import (
     DAILY_CAPS,
     AllProvidersFailed,
@@ -181,13 +187,28 @@ def cmd_doctor(args: argparse.Namespace) -> int:
     ready_free = sum(1 for i in providers if i["ready"] and i["free"])
     alert = budget_alert(usage.month_spend(), cfg.monthly_budget_usd,
                          cfg.budget_alert_usd)
+    # Local-model guidance sized to this machine, so "install Ollama"
+    # advice never recommends a model the RAM cannot hold.
+    ram_gb = system_ram_gb()
+    suggested = suggest_ollama_model(ram_gb)
+    ollama_info = next((i for i in providers if i["kind"] == "ollama"), None)
+    guidance = None
+    if ollama_info is not None:
+        guidance = {
+            "ram_gb": round(ram_gb, 1) if ram_gb is not None else None,
+            "suggested_model": suggested,
+            "pull_command": f"ollama pull {suggested}",
+            "configured_model": ollama_info["model"],
+            "model_installed": ollama_info.get("model_installed"),
+        }
     payload = {"ok": ready_free > 0, "version": __version__,
                "profile": cfg.profile,
                "monthly_budget_usd": cfg.monthly_budget_usd,
                "budget_alert_usd": cfg.budget_alert_usd,
                "alert": alert,
                "month_spend_usd": round(usage.month_spend(), 6),
-               "ready_free_routes": ready_free, "providers": providers}
+               "ready_free_routes": ready_free, "providers": providers,
+               "ollama_guidance": guidance}
     if args.json:
         _emit_json(payload)
         # Scripts/CI can gate on this: 0 = a $0 route is ready,
@@ -214,6 +235,12 @@ def cmd_doctor(args: argparse.Namespace) -> int:
         print(f"  {'':<11} {info['note']}")
         if info.get("hint") and not info["ready"]:
             print(f"  {'':<11} hint: {info['hint']}")
+        if info["kind"] == "ollama" and not info["ready"] and guidance:
+            ram = (f"~{guidance['ram_gb']:.0f} GB RAM"
+                   if guidance["ram_gb"] is not None else "unknown RAM")
+            print(f"  {'':<11} guidance: this machine has {ram}; a coding "
+                  f"model that fits: {suggested} "
+                  f"(`ollama pull {suggested}`)")
     if args.fix:
         print("\nFix suggestions:")
         for info in providers:
@@ -227,7 +254,8 @@ def cmd_doctor(args: argparse.Namespace) -> int:
                   "create project config + AGENTS.md")
         if ready_free == 0:
             print("  - fastest $0 route: install Ollama, then "
-                  "`ollama pull qwen3-coder && ollama serve`")
+                  f"`ollama pull {suggested} && ollama serve` "
+                  "(model sized to this machine's RAM)")
     if ready_free:
         print(f"\n$0 runway: {ready_free} free route(s) ready. Local Ollama never "
               "expires; free tiers reset daily, so long-term $0 coding is "

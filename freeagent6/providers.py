@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import json
 import math
+import os
 import time
 import urllib.error
 import urllib.request
@@ -288,6 +289,53 @@ def make_client(provider: Provider) -> ChatClient:
     return cls(provider)
 
 
+def ollama_model_installed(model: str, installed: Iterable[str]) -> bool:
+    """Is ``model`` among the pulled Ollama models?
+
+    Ollama resolves an untagged name to ``:latest``, so ``qwen3-coder``
+    matches only ``qwen3-coder``/``qwen3-coder:latest`` — having some
+    other tag pulled does not make the configured name work. A tagged
+    name must match exactly.
+    """
+    names = set(installed)
+    if model in names:
+        return True
+    return ":" not in model and f"{model}:latest" in names
+
+
+def system_ram_gb() -> float | None:
+    """Total physical RAM in GiB, stdlib only; None when unknown."""
+    try:
+        with open("/proc/meminfo", encoding="utf-8") as fh:
+            for line in fh:
+                if line.startswith("MemTotal:"):
+                    return int(line.split()[1]) / (1024 * 1024)
+    except (OSError, ValueError, IndexError):
+        pass
+    try:
+        pages = os.sysconf("SC_PHYS_PAGES")
+        page_size = os.sysconf("SC_PAGE_SIZE")
+        if pages > 0 and page_size > 0:
+            return pages * page_size / (1024 ** 3)
+    except (ValueError, OSError, AttributeError):
+        pass
+    return None
+
+
+def suggest_ollama_model(ram_gb: float | None) -> str:
+    """A coding model that fits this machine's RAM (quantized weights
+    plus context headroom). Unknown RAM gets the safe middle choice."""
+    if ram_gb is None:
+        return "qwen2.5-coder:7b"
+    if ram_gb < 6:
+        return "qwen2.5-coder:1.5b"
+    if ram_gb < 12:
+        return "qwen2.5-coder:7b"
+    if ram_gb < 24:
+        return "qwen2.5-coder:14b"
+    return "qwen3-coder"
+
+
 def _health_url(provider: Provider) -> str:
     if provider.kind == "ollama":
         return f"{provider.base_url}/api/tags"
@@ -337,9 +385,16 @@ def health(provider: Provider, live: bool = False,
         headers = {"Authorization": f"Bearer {provider.api_key}"}
     req = urllib.request.Request(_health_url(provider), headers=headers)
     started = time.perf_counter()
+    body: bytes | None = None
     try:
         with open_fn(req, timeout=3) as resp:
             status = int(getattr(resp, "status", 200))
+            if provider.kind == "ollama" and status == 200:
+                try:
+                    raw = resp.read()
+                    body = raw if isinstance(raw, bytes) else None
+                except Exception:
+                    body = None  # unreadable body: cannot verify models
     except urllib.error.HTTPError as e:
         status = e.code
     except Exception as e:  # connection refused, DNS, timeout, injected fakes
@@ -349,9 +404,47 @@ def health(provider: Provider, live: bool = False,
         result["hint"] = hint_for_error(None, provider, str(e))
         return result
     result["latency_ms"] = round((time.perf_counter() - started) * 1000, 1)
-    if status == 200:
-        result["status"] = "running" if provider.kind == "ollama" else "ok"
-        result["detail"] = "reachable" if provider.kind == "ollama" else "live check passed"
+    if status == 200 and provider.kind == "ollama":
+        # A running server is not a ready route: if the configured model
+        # was never pulled, every chat fails with model-not-found, so
+        # doctor must not count it as a ready $0 route.
+        installed: list[str] | None = None
+        if body is not None:
+            try:
+                parsed = json.loads(body)
+                models = parsed.get("models") if isinstance(parsed, dict) \
+                    else None
+                if isinstance(models, list):
+                    installed = [str(m["name"]) for m in models
+                                 if isinstance(m, dict) and m.get("name")]
+            except (json.JSONDecodeError, UnicodeDecodeError):
+                installed = None
+        result["installed_models"] = installed
+        if installed is None:
+            result["model_installed"] = None
+            result["status"] = "running"
+            result["detail"] = "reachable (model list unreadable)"
+            result["ready"] = True
+        elif ollama_model_installed(provider.model, installed):
+            result["model_installed"] = True
+            result["status"] = "running"
+            result["detail"] = f"reachable, model {provider.model} pulled"
+            result["ready"] = True
+        else:
+            result["model_installed"] = False
+            result["status"] = "model-missing"
+            have = (", ".join(installed[:5])
+                    + ("…" if len(installed) > 5 else "")) \
+                if installed else "no models pulled yet"
+            result["detail"] = (f"running, but model {provider.model} is "
+                                f"not pulled ({have})")
+            result["hint"] = (f"pull it with `ollama pull {provider.model}`, "
+                              "or set a pulled model in config "
+                              "(`freeagent6 models`)")
+            result["ready"] = False
+    elif status == 200:
+        result["status"] = "ok"
+        result["detail"] = "live check passed"
         result["ready"] = True
     else:
         result["status"] = "error"

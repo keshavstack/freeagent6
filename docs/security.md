@@ -31,9 +31,12 @@ default path. This page describes the model; to report a vulnerability, see
 - **Project-root sandbox.** File tools are confined to the project root;
   path escapes (`../`, absolute paths outside the root, symlink tricks) are
   refused.
-- **Shell allowlist.** Read-only commands can run without friction;
-  anything else is gated by confirmation and checked against an allowlist
-  policy rather than executed blindly from model output.
+- **Shell allowlist.** Read-only commands can run without friction, but
+  only after validation: flags that execute, delete, or write
+  (`find -exec`/`-delete`, `rg --pre`, `grep -f`, `git --output`, …) and
+  any path argument resolving outside the project root (including via
+  symlinks) send the command to the confirmation gate, like anything
+  else not on the allowlist.
 - **Context hygiene.** Project context respects `.gitignore`, so ignored
   files (build output, local state, `.env`) are not indexed into prompts.
 

@@ -68,7 +68,11 @@ corrupt session files instead of hiding them (they appear under
 Which routes are ready, budget state, daily quota usage, and your $0
 runway. `--live` probes remote providers and reports latency.
 `--fix` prints a concrete fix for every unready route and creates the
-local state directory.
+local state directory. Ollama counts as ready only when the configured
+model is actually pulled — a running server without it reports
+`model-missing` with the exact `ollama pull …` fix, plus a coding-model
+suggestion sized to your machine's RAM (`ollama_guidance` in `--json`,
+with `ram_gb`, `suggested_model`, and `model_installed`).
 
 **Exit code (for scripts and CI):** 0 when at least one free ($0)
 route is ready, 1 when none is. `--json` carries the same verdict as
