@@ -7,6 +7,7 @@ Session ids are restricted to a safe filename alphabet — no path traversal.
 """
 from __future__ import annotations
 
+import builtins
 import json
 import os
 import re
@@ -125,7 +126,9 @@ class SessionStore:
         out.sort(key=lambda s: s["updated_at"], reverse=True)
         return out
 
-    def corrupt(self) -> list[dict[str, Any]]:
+    # builtins.list: the list() method above shadows the builtin in
+    # annotations within this class body (mypy valid-type).
+    def corrupt(self) -> builtins.list[dict[str, Any]]:
         """Session files that exist but cannot be loaded, with the reason.
 
         Listing must never silently hide these: a user whose only session
@@ -134,7 +137,7 @@ class SessionStore:
         """
         if not self.root.is_dir():
             return []
-        out: list[dict[str, Any]] = []
+        out: builtins.list[dict[str, Any]] = []
         for path in sorted(self.root.glob("*.json")):
             try:
                 self.load(path.stem)
