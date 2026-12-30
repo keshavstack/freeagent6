@@ -1,6 +1,6 @@
 """FreeAgent6 CLI: ask, chat, review, test, explain, init, commit-msg,
-todo, changelog, check, stats, doctor, setup, usage, models, config, sessions,
-completions, scan-secrets, demo. Stdlib only."""
+todo, changelog, check, stats, map, templates, doctor, setup, usage, models,
+config, sessions, completions, scan-secrets, demo. Stdlib only."""
 from __future__ import annotations
 
 import argparse
@@ -45,6 +45,7 @@ from .providers import (
     suggest_ollama_model,
     system_ram_gb,
 )
+from .repomap import render_map_markdown, render_map_text, repo_map
 from .router import (
     DAILY_CAPS,
     AllProvidersFailed,
@@ -52,9 +53,17 @@ from .router import (
     Router,
     UsageLog,
     budget_alert,
+    quota_reset_info,
 )
 from .secrets import scan_tree
-from .sessions import SessionStore, export_session, import_session, prune_sessions
+from .sessions import (
+    SessionStore,
+    export_session,
+    import_session,
+    prune_sessions,
+    rename_session,
+)
+from .templates import apply_template, get_template, list_templates
 from .tools import Tools
 
 
@@ -78,6 +87,16 @@ def _make_agent(args: argparse.Namespace, cfg: Config) -> tuple[Agent, SessionSt
         store = SessionStore()
         if store.exists(session_id):
             initial = store.load(session_id).messages
+    if getattr(args, "map", False):
+        outline = repo_map(".")
+        note = {"role": "user", "content":
+                "Repo map (compact outline, generated offline):\n\n"
+                + render_map_text(outline)}
+        initial = [note, *(initial or [])]
+        print(f"[map: {outline['total_files']} file(s), "
+              f"{outline['total_symbols']} symbol(s), "
+              f"~{outline['estimated_tokens']} tokens estimated]",
+              file=sys.stderr)
     patterns = getattr(args, "context", None) or []
     if patterns:
         ctx = load_context_files(patterns)
@@ -105,9 +124,12 @@ def cmd_ask(args: argparse.Namespace) -> int:
     if args.stream and args.json:
         print("error: --stream and --json cannot be combined", file=sys.stderr)
         return 2
+    task = " ".join(args.task)
+    if getattr(args, "template", None):
+        task = apply_template(args.template, task)
     try:
         answer = agent.run(
-            " ".join(args.task),
+            task,
             on_token=(lambda tok: print(tok, end="", flush=True))
             if args.stream else None,
             on_event=lambda e: print(f"[{e}]", file=sys.stderr))
@@ -123,7 +145,8 @@ def cmd_ask(args: argparse.Namespace) -> int:
     _save_session(args, agent, store)
     if args.json:
         _emit_json({"ok": True, "answer": answer, "session": args.session,
-                    "dry_run": args.dry_run, "profile": cfg.profile})
+                    "dry_run": args.dry_run, "profile": cfg.profile,
+                    "template": getattr(args, "template", None)})
     elif args.stream:
         print()  # tokens already printed as they arrived
     else:
@@ -208,7 +231,8 @@ def cmd_doctor(args: argparse.Namespace) -> int:
                "alert": alert,
                "month_spend_usd": round(usage.month_spend(), 6),
                "ready_free_routes": ready_free, "providers": providers,
-               "ollama_guidance": guidance}
+               "ollama_guidance": guidance,
+               "quota_reset": quota_reset_info()}
     if args.json:
         _emit_json(payload)
         # Scripts/CI can gate on this: 0 = a $0 route is ready,
@@ -256,6 +280,9 @@ def cmd_doctor(args: argparse.Namespace) -> int:
             print("  - fastest $0 route: install Ollama, then "
                   f"`ollama pull {suggested} && ollama serve` "
                   "(model sized to this machine's RAM)")
+    reset: dict[str, Any] = payload["quota_reset"]  # type: ignore[assignment]
+    print(f"Daily quota counter resets {reset['local_reset_at']} "
+          f"({reset['timezone']}); providers reset in their own timezone.")
     if ready_free:
         print(f"\n$0 runway: {ready_free} free route(s) ready. Local Ollama never "
               "expires; free tiers reset daily, so long-term $0 coding is "
@@ -349,14 +376,16 @@ def cmd_usage(args: argparse.Namespace) -> int:
     by_provider = summary["by_provider"]
     for p in cfg.providers:  # show configured routes even with zero usage
         by_provider.setdefault(p.name, {
-            "requests": 0, "requests_today": usage.today_requests(p.name),
+            "requests": 0, "requests_today": 0, "attempts": 0,
+            "attempts_today": usage.today_requests(p.name),
+            "failures": 0, "success_rate": None, "avg_latency_ms": None,
             "input_tokens": 0, "output_tokens": 0, "total_tokens": 0,
             "cost_usd": 0.0})
     forecast = usage.forecast(month=args.month) if args.forecast else None
     payload = {**summary, "monthly_budget_usd": cfg.monthly_budget_usd,
                "budget_alert_usd": cfg.budget_alert_usd,
                "alert": alert, "profile": cfg.profile,
-               "forecast": forecast}
+               "forecast": forecast, "quota_reset": quota_reset_info()}
     if args.json:
         _emit_json(payload)
         return 0
@@ -366,9 +395,19 @@ def cmd_usage(args: argparse.Namespace) -> int:
           f"est. cost ${summary['estimated_cost_usd']:.4f} "
           f"/ budget ${cfg.monthly_budget_usd:.2f}")
     for name, s in sorted(by_provider.items()):
+        extra = ""
+        if s.get("attempts"):
+            rate = (f"{100 * s['success_rate']:.0f}% success"
+                    if s.get("success_rate") is not None else "no attempts")
+            latency = (f", avg {s['avg_latency_ms']:.0f} ms"
+                       if s.get("avg_latency_ms") is not None else "")
+            extra = f" [{s['attempts']} attempt(s), {rate}{latency}]"
         print(f"  {name}: {s['requests_today']} requests today, "
               f"{s['requests']} this month, {s['total_tokens']} tokens, "
-              f"est. cost ${s['cost_usd']:.4f}")
+              f"est. cost ${s['cost_usd']:.4f}{extra}")
+    reset: dict[str, Any] = payload["quota_reset"]
+    print(f"Daily quota counter resets {reset['local_reset_at']} "
+          f"({reset['timezone']}); providers reset in their own timezone.")
     if forecast:
         print(f"Forecast: ${forecast['spend_so_far_usd']:.4f} over "
               f"{forecast['days_elapsed']}/{forecast['days_in_month']} "
@@ -612,6 +651,19 @@ def cmd_sessions(args: argparse.Namespace) -> int:
         print(f"Imported session {session.id} "
               f"({len(session.messages)} messages). Resume with: "
               f"freeagent6 chat --session {session.id}")
+        return 0
+    if args.action == "rename":
+        if not args.session_id or not args.as_id:
+            print("error: sessions rename needs OLD id and --as NEW id",
+                  file=sys.stderr)
+            return 2
+        renamed = rename_session(store, args.session_id, args.as_id)
+        if args.json:
+            _emit_json({"ok": True, "renamed_from": args.session_id,
+                        "session": renamed.summary()})
+        else:
+            print(f"Renamed session {args.session_id} -> {renamed.id} "
+                  f"({len(renamed.messages)} messages preserved).")
         return 0
     if args.action == "prune":
         removed = prune_sessions(store, keep=args.keep)
@@ -935,6 +987,81 @@ def cmd_stats(args: argparse.Namespace) -> int:
     return 0
 
 
+def cmd_map(args: argparse.Namespace) -> int:
+    if args.json and args.format == "markdown":
+        print("error: --json and --format markdown cannot be combined; "
+              "pick one output", file=sys.stderr)
+        return 2
+    result = repo_map(args.path, max_files=args.max_files,
+                      exclude=args.exclude)
+    if args.output:
+        text = (render_map_markdown(result) if args.format == "markdown"
+                else render_map_text(result))
+        target = Path(args.output)
+        if target.exists() and not args.force:
+            print(f"error: {target} already exists (use --force to "
+                  "overwrite)", file=sys.stderr)
+            return 1
+        target.parent.mkdir(parents=True, exist_ok=True)
+        target.write_text(text)
+        if args.json:
+            _emit_json({"ok": True, "written": str(target),
+                        "total_files": result["total_files"],
+                        "total_symbols": result["total_symbols"],
+                        "estimated_tokens": result["estimated_tokens"]})
+        else:
+            print(f"Wrote repo map ({result['total_files']} file(s), "
+                  f"~{result['estimated_tokens']} tokens estimated) "
+                  f"to {target}.")
+        return 0
+    if args.json:
+        _emit_json({"ok": True, **result})
+        return 0
+    if args.format == "markdown":
+        sys.stdout.write(render_map_markdown(result))
+        return 0
+    if not result["files"]:
+        print(f"No code files found in {args.path}.")
+        return 0
+    sys.stdout.write(render_map_text(result))
+    print(f"\n{result['total_files']} file(s), "
+          f"{result['total_symbols']} symbol(s), "
+          f"{result['total_lines']:,} lines; map is "
+          f"~{result['estimated_tokens']} tokens (estimate). "
+          "Attach it with: freeagent6 ask --map \"...\"")
+    if result["truncated"]:
+        print(f"(truncated at {result['max_files']} files; raise "
+              "--max-files or narrow with --exclude)", file=sys.stderr)
+    return 0
+
+
+def cmd_templates(args: argparse.Namespace) -> int:
+    if args.action == "show":
+        if not args.name:
+            print("error: templates show needs a template name",
+                  file=sys.stderr)
+            return 2
+        template = get_template(args.name)
+        if args.json:
+            _emit_json({"ok": True, **template})
+        else:
+            print(f"{template['name']} — {template['summary']}\n")
+            print(template["prompt"].format(task="<your task>"))
+            print(f"\nUse it: freeagent6 ask --template {template['name']} "
+                  "\"<task>\"")
+        return 0
+    templates = list_templates()
+    if args.json:
+        _emit_json({"ok": True, "templates": templates})
+        return 0
+    print("Prompt templates (wrap a task in a tight brief):")
+    for t in templates:
+        print(f"  {t['name']:<10} {t['summary']}")
+    print("\nUse one: freeagent6 ask --template review \"src/auth.py\"")
+    print("See the full brief: freeagent6 templates show review")
+    return 0
+
+
 def cmd_demo(args: argparse.Namespace) -> int:
     """Offline demo with a mock provider — no key, no network."""
     script = [
@@ -982,6 +1109,12 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--context", action="append", default=[],
                    metavar="GLOB",
                    help="attach matching files as context (repeatable)")
+    p.add_argument("--template", default=None, metavar="NAME",
+                   help="wrap the task in a prompt template "
+                        "(see `freeagent6 templates`)")
+    p.add_argument("--map", action="store_true",
+                   help="attach a compact repo map as context "
+                        "(offline outline; see `freeagent6 map`)")
     p.add_argument("--stream", action="store_true",
                    help="print tokens as they arrive (not with --json)")
     p.add_argument("--json", action="store_true", help="machine-readable output")
@@ -998,6 +1131,8 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--context", action="append", default=[],
                    metavar="GLOB",
                    help="attach matching files as context (repeatable)")
+    p.add_argument("--map", action="store_true",
+                   help="attach a compact repo map as context")
     _common(p)
     p.set_defaults(fn=cmd_chat)
 
@@ -1086,10 +1221,10 @@ def build_parser() -> argparse.ArgumentParser:
 
     p = sub.add_parser(
         "sessions",
-        help="list/show/delete/export/import/prune saved sessions")
+        help="list/show/delete/export/import/prune/rename saved sessions")
     p.add_argument("action", nargs="?",
                    choices=("list", "show", "delete", "export", "import",
-                            "prune"),
+                            "prune", "rename"),
                    default="list")
     p.add_argument("session_id", nargs="?", default=None,
                    help="session id (or export file path for import)")
@@ -1098,7 +1233,7 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--output", default=None,
                    help="export: write to this file instead of stdout")
     p.add_argument("--as", dest="as_id", default=None,
-                   help="import: store under this session id")
+                   help="import: store under this id; rename: the new id")
     p.add_argument("--force", action="store_true",
                    help="import: overwrite an existing session")
     p.add_argument("--keep", type=int, default=10,
@@ -1240,6 +1375,43 @@ def build_parser() -> argparse.ArgumentParser:
                    help="markdown = table for a README or release note")
     p.add_argument("--json", action="store_true", help="machine-readable output")
     p.set_defaults(fn=cmd_stats)
+
+    p = sub.add_parser(
+        "map", help="compact repo outline: files + symbols (offline)",
+        epilog="examples:\n"
+               "  freeagent6 map                    # outline this repo\n"
+               "  freeagent6 map src --format markdown\n"
+               "  freeagent6 map --output MAP.md    # save it\n"
+               "  freeagent6 ask --map \"where is auth?\"  # attach it",
+        formatter_class=argparse.RawDescriptionHelpFormatter)
+    p.add_argument("path", nargs="?", default=".",
+                   help="file or directory to outline (default: .)")
+    p.add_argument("--max-files", type=int, default=200, metavar="N",
+                   help="stop after N files (default 200)")
+    p.add_argument("--exclude", action="append", default=[], metavar="GLOB",
+                   help="skip paths matching this glob (repeatable)")
+    p.add_argument("--format", choices=("text", "markdown"), default="text",
+                   help="markdown = outline for an issue/PR/AGENTS.md")
+    p.add_argument("--output", default=None, metavar="PATH",
+                   help="write the map to PATH instead of stdout")
+    p.add_argument("--force", action="store_true",
+                   help="output: overwrite an existing file")
+    p.add_argument("--json", action="store_true", help="machine-readable output")
+    p.set_defaults(fn=cmd_map)
+
+    p = sub.add_parser(
+        "templates", help="built-in prompt templates for ask",
+        epilog="examples:\n"
+               "  freeagent6 templates              # list them\n"
+               "  freeagent6 templates show review  # full brief\n"
+               "  freeagent6 ask --template fix \"login 500s on empty email\"",
+        formatter_class=argparse.RawDescriptionHelpFormatter)
+    p.add_argument("action", nargs="?", choices=("list", "show"),
+                   default="list")
+    p.add_argument("name", nargs="?", default=None,
+                   help="template name (for show)")
+    p.add_argument("--json", action="store_true", help="machine-readable output")
+    p.set_defaults(fn=cmd_templates)
 
     p = sub.add_parser("scan-secrets", help="scan tree for leaked keys")
     p.add_argument("path", nargs="?", default=".")

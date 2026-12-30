@@ -9,7 +9,7 @@ import random
 import re
 import time
 from collections.abc import Callable
-from datetime import date, timedelta
+from datetime import date, datetime, timedelta
 from pathlib import Path
 from typing import Any
 
@@ -26,7 +26,7 @@ from .providers import (
 )
 
 __all__ = ["AllProvidersFailed", "BudgetExceeded", "DAILY_CAPS", "Router",
-           "UsageLog", "budget_alert", "estimate_cost"]
+           "UsageLog", "budget_alert", "estimate_cost", "quota_reset_info"]
 
 
 class BudgetExceeded(Exception):
@@ -92,23 +92,75 @@ def budget_alert(spend_usd: float, budget_usd: float,
                        f"${budget_usd:.2f} budget ({pct}%)"}
 
 
+def quota_reset_info(now: datetime | None = None) -> dict[str, Any]:
+    """When the local daily-quota counter rolls over, stated honestly.
+
+    FreeAgent6 counts "requests today" by the *local* calendar date,
+    so its counter resets at local midnight. Providers reset their
+    own free-tier quotas in their own timezone (often UTC or US
+    Pacific), which may be earlier or later -- this reports the
+    local reset exactly and says so, instead of implying the two
+    are the same instant.
+    """
+    local = now.astimezone() if now is not None else datetime.now().astimezone()
+    midnight = (local + timedelta(days=1)).replace(
+        hour=0, minute=0, second=0, microsecond=0)
+    return {
+        "today": local.date().isoformat(),
+        "timezone": str(local.tzinfo) if local.tzinfo else "local",
+        "utc_offset": local.strftime("%z"),
+        "local_reset_at": midnight.isoformat(),
+        "note": ("FreeAgent6's daily counter resets at local midnight; "
+                 "each provider resets its own free-tier quota in its "
+                 "own timezone, so a route may free up earlier or later."),
+    }
+
+
 class UsageLog:
     """Append-only JSONL usage log; summaries feed `freeagent6 usage`."""
 
     def __init__(self, path: str | Path) -> None:
         self.path = Path(path)
 
-    def record(self, reply: Reply, cost_usd: float) -> None:
+    def _append(self, entry: dict[str, Any]) -> None:
         self.path.parent.mkdir(parents=True, exist_ok=True)
-        entry = {"ts": time.time(), "date": date.today().isoformat(),
-                 "provider": reply.provider, "model": reply.model,
-                 "input_tokens": reply.input_tokens,
-                 "output_tokens": reply.output_tokens,
-                 "total_tokens": reply.total_tokens,
-                 "cost_usd": round(cost_usd, 6),
-                 "estimated_cost_usd": round(cost_usd, 6)}
         with self.path.open("a") as f:
             f.write(json.dumps(entry) + "\n")
+
+    def record(self, reply: Reply, cost_usd: float,
+               latency_ms: float | None = None) -> None:
+        entry: dict[str, Any] = {
+            "ts": time.time(), "date": date.today().isoformat(),
+            "provider": reply.provider, "model": reply.model,
+            "input_tokens": reply.input_tokens,
+            "output_tokens": reply.output_tokens,
+            "total_tokens": reply.total_tokens,
+            "cost_usd": round(cost_usd, 6),
+            "estimated_cost_usd": round(cost_usd, 6), "ok": True}
+        if latency_ms is not None:
+            entry["latency_ms"] = round(float(latency_ms), 1)
+        self._append(entry)
+
+    def record_failure(self, provider: str, model: str,
+                       latency_ms: float | None = None,
+                       status: int | None = None) -> None:
+        """Record a failed attempt (no tokens, no cost).
+
+        Failures feed per-provider success/latency stats and count
+        toward the local daily cap -- providers count attempts too,
+        and hammering a rate-limited route helps nobody. They never
+        count as requests/tokens/spend in summaries.
+        """
+        entry: dict[str, Any] = {
+            "ts": time.time(), "date": date.today().isoformat(),
+            "provider": provider, "model": model,
+            "input_tokens": 0, "output_tokens": 0, "total_tokens": 0,
+            "cost_usd": 0.0, "estimated_cost_usd": 0.0, "ok": False}
+        if latency_ms is not None:
+            entry["latency_ms"] = round(float(latency_ms), 1)
+        if status is not None:
+            entry["error_status"] = int(status)
+        self._append(entry)
 
     def entries(self) -> list[dict[str, Any]]:
         if not self.path.is_file():
@@ -155,6 +207,8 @@ class UsageLog:
             row = rows.get(str(e.get("date", "")))
             if row is None:
                 continue
+            if e.get("ok") is False:
+                continue  # failed attempts are not usage
             row["requests"] += 1
             row["total_tokens"] += (self._num(e.get("input_tokens"), int)
                                     + self._num(e.get("output_tokens"), int))
@@ -168,15 +222,25 @@ class UsageLog:
                    if str(e.get("date", "")).startswith(month))
 
     def today_requests(self, provider: str) -> int:
+        """Attempts today (successes + failures) for the daily cap."""
         today = date.today().isoformat()
         return sum(1 for e in self.entries()
                    if e.get("date") == today and e.get("provider") == provider)
 
     def summary(self, month: str | None = None) -> dict[str, Any]:
-        """Token/cost totals for a month (default: current), by provider."""
+        """Token/cost totals for a month (default: current), by provider.
+
+        ``requests`` counts successes only (legacy entries without an
+        ``ok`` field are successes). Per-provider ``attempts``,
+        ``failures``, ``success_rate`` and ``avg_latency_ms`` show
+        which free routes actually answer, so router order can be an
+        informed choice instead of a guess. ``avg_latency_ms`` is
+        None when no latency was recorded (older logs).
+        """
         month = self.validate_month(month) or date.today().strftime("%Y-%m")
         today = date.today().isoformat()
         by_provider: dict[str, dict[str, Any]] = {}
+        latency: dict[str, list[float]] = {}
         totals = {"requests": 0, "input_tokens": 0, "output_tokens": 0,
                   "total_tokens": 0, "cost_usd": 0.0}
         for e in self.entries():
@@ -184,8 +248,18 @@ class UsageLog:
                 continue
             name = str(e.get("provider", "unknown"))
             bucket = by_provider.setdefault(name, {
-                "requests": 0, "requests_today": 0, "input_tokens": 0,
-                "output_tokens": 0, "total_tokens": 0, "cost_usd": 0.0})
+                "requests": 0, "requests_today": 0, "attempts": 0,
+                "attempts_today": 0, "failures": 0,
+                "input_tokens": 0, "output_tokens": 0,
+                "total_tokens": 0, "cost_usd": 0.0})
+            bucket["attempts"] += 1
+            if e.get("date") == today:
+                bucket["attempts_today"] += 1
+            if isinstance(e.get("latency_ms"), (int, float)):
+                latency.setdefault(name, []).append(float(e["latency_ms"]))
+            if e.get("ok") is False:
+                bucket["failures"] += 1
+                continue
             in_tok = self._num(e.get("input_tokens"), int)
             out_tok = self._num(e.get("output_tokens"), int)
             cost = self._num(e.get("cost_usd"))
@@ -197,6 +271,13 @@ class UsageLog:
                 target["cost_usd"] = round(float(target["cost_usd"]) + cost, 6)
             if e.get("date") == today:
                 bucket["requests_today"] += 1
+        for name, bucket in by_provider.items():
+            attempts = bucket["attempts"]
+            bucket["success_rate"] = (
+                round(bucket["requests"] / attempts, 4) if attempts else None)
+            samples = latency.get(name) or []
+            bucket["avg_latency_ms"] = (
+                round(sum(samples) / len(samples), 1) if samples else None)
         return {"month": month, **totals,
                 "estimated_cost_usd": totals["cost_usd"],
                 "by_provider": by_provider}
@@ -232,7 +313,8 @@ class UsageLog:
         buf = io.StringIO()
         writer = csv.writer(buf)
         writer.writerow(["date", "provider", "model", "input_tokens",
-                         "output_tokens", "total_tokens", "cost_usd"])
+                         "output_tokens", "total_tokens", "cost_usd",
+                         "ok", "latency_ms"])
         for e in self.entries():
             if month and not str(e.get("date", "")).startswith(month):
                 continue
@@ -241,7 +323,9 @@ class UsageLog:
                              self._num(e.get("input_tokens"), int),
                              self._num(e.get("output_tokens"), int),
                              self._num(e.get("total_tokens"), int),
-                             self._num(e.get("cost_usd"))])
+                             self._num(e.get("cost_usd")),
+                             "" if e.get("ok") is None else str(bool(e["ok"])).lower(),
+                             e.get("latency_ms", "")])
         return buf.getvalue()
 
 
@@ -345,9 +429,14 @@ class Router:
                 elif "cap" in why:
                     add_hint(hint_for_error(429, p))
                 continue
+            started = time.monotonic()
             try:
                 reply = self._chat_with_retry(p, messages, on_token)
             except ProviderError as e:
+                self.usage.record_failure(
+                    p.name, p.model,
+                    latency_ms=(time.monotonic() - started) * 1000,
+                    status=e.status)
                 errors.append(f"{p.name}: {e}")
                 add_hint(hint_for_error(e.status, p, str(e)))
                 if on_fallback:
@@ -361,7 +450,9 @@ class Router:
                     f"{p.name} call would exceed monthly budget "
                     f"${self.config.monthly_budget_usd:.2f}; "
                     "refusing to record overspend")
-            self.usage.record(reply, cost)
+            self.usage.record(
+                reply, cost,
+                latency_ms=(time.monotonic() - started) * 1000)
             return reply
         message = ("No provider could answer. Tried:\n  " + "\n  ".join(errors)
                    + "\nRun `freeagent6 doctor` or `freeagent6 setup`.")

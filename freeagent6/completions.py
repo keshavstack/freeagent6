@@ -10,9 +10,10 @@ GLOBAL_FLAGS = ["--version", "--config", "--profile", "--help"]
 
 COMMAND_FLAGS: dict[str, list[str]] = {
     "ask": ["--yes", "--session", "--dry-run", "--stream", "--json",
-            "--context", "--config",
+            "--context", "--template", "--map", "--config",
             "--profile", "--help"],
-    "chat": ["--yes", "--session", "--dry-run", "--context", "--config",
+    "chat": ["--yes", "--session", "--dry-run", "--context", "--map",
+             "--config",
              "--profile",
              "--help"],
     "doctor": ["--live", "--fix", "--json", "--config", "--profile", "--help"],
@@ -41,6 +42,9 @@ COMMAND_FLAGS: dict[str, list[str]] = {
                   "--json", "--help"],
     "check": ["--strict", "--max-file-mb", "--json", "--help"],
     "stats": ["--top", "--exclude", "--format", "--json", "--help"],
+    "map": ["--max-files", "--exclude", "--format", "--output", "--force",
+            "--json", "--help"],
+    "templates": ["--json", "--help"],
     "scan-secrets": ["--help"],
     "demo": ["--help"],
 }

@@ -183,6 +183,34 @@ def import_session(store: SessionStore, payload: Any,
                         "content": str(m["content"])} for m in messages])
 
 
+def rename_session(store: SessionStore, old_id: str,
+                   new_id: str) -> Session:
+    """Rename a session, preserving messages and timestamps.
+
+    Refuses to overwrite an existing session and refuses to rename a
+    corrupt file (renaming must never launder broken state into a
+    fresh-looking id). The stored ``id`` is updated to match.
+    """
+    validate_session_id(old_id)
+    validate_session_id(new_id)
+    if old_id == new_id:
+        raise ValueError("new session id is the same as the old one")
+    session = store.load(old_id)  # raises for missing/corrupt
+    if store.exists(new_id):
+        raise ValueError(f"session {new_id!r} already exists; "
+                         "choose another id or delete it first")
+    renamed = Session(id=new_id, messages=session.messages,
+                      created_at=session.created_at,
+                      updated_at=session.updated_at)
+    target = store.path_for(new_id)
+    store.root.mkdir(parents=True, exist_ok=True)
+    tmp = target.with_suffix(".json.tmp")
+    tmp.write_text(json.dumps(renamed.to_dict(), indent=2) + "\n")
+    tmp.replace(target)
+    store.path_for(old_id).unlink()
+    return renamed
+
+
 def prune_sessions(store: SessionStore, keep: int) -> list[str]:
     """Delete all but the `keep` most recently updated sessions."""
     if keep < 0:
