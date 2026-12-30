@@ -7,6 +7,57 @@ breaking CLI/config changes bump the minor version and are called out here).
 
 ## [Unreleased]
 
+## [0.6.0] — 2026-12-30
+
+Catch-up release after a 2–3 day pause (last release 2026-12-27):
+three days of backlog in one honest, dated release — no backdated
+commits. The theme is small-model context and honest routing:
+give local/free models a compact map and a tight brief, and show
+which free routes actually answer. Still stdlib-only, still $0
+by default. 252 tests.
+
+### Added
+
+- `freeagent6 map [path] [--max-files N] [--exclude GLOB]
+  [--format markdown] [--output PATH] [--json]`: offline repo
+  outline — files, line counts, and top-level symbols (Python via
+  AST with class methods; JS/TS, Go, Rust, Java/Kotlin/C#, Ruby,
+  PHP, shell, C/C++ via conservative declaration patterns), plus a
+  labelled token estimate for the map itself. Secret-bearing files
+  (`.env*`, key material) are named but never read, so a pasted map
+  cannot carry a credential. `ask --map` / `chat --map` attach the
+  outline as context for small local models.
+- Prompt templates: `freeagent6 templates [show NAME]` and
+  `ask --template NAME` (`review`, `tests`, `explain`, `fix`,
+  `refactor`, `docs`) wrap a task in a tight, proven brief.
+  Templates never widen permissions — confirmation gates, sandbox,
+  and the $0 guard apply exactly as without them.
+- `freeagent6 sessions rename OLD --as NEW`: rename a session
+  preserving messages and timestamps; refuses to overwrite an
+  existing session and refuses to rename a corrupt file.
+- Per-provider usage stats: the router now records latency and
+  failed attempts, and `usage` shows attempts, success rate, and
+  average latency per provider (also in `--json` as `attempts`,
+  `failures`, `success_rate`, `avg_latency_ms`; CSV gains trailing
+  `ok,latency_ms` columns). Failed attempts count toward the local
+  daily cap (providers count attempts too) but never as
+  requests/tokens/spend.
+- Quota-reset honesty: `usage` and `doctor` state when the local
+  daily counter resets (local midnight, with timezone) and that
+  providers reset their own quotas in their own timezone
+  (`quota_reset` in `--json`).
+- Example: `examples/repo_map.py`.
+
+### Fixed / hardened
+
+- Secret scanner: new shapes for Groq, OpenRouter, GitLab, Stripe,
+  npm, PyPI, Hugging Face, JWTs, Slack/Discord webhooks, credentials
+  embedded in URLs, and PGP/encrypted private keys. One leaked key
+  now reports once (most specific pattern) instead of once per
+  matching pattern. Per-line `freeagent6:allow-secret` marker is
+  the explicit escape hatch for fake fixtures — deliberately no
+  file-wide allowlist.
+
 ## [0.5.2] — 2026-12-27
 
 Sandbox hardening and honest local-model readiness: read-only shell

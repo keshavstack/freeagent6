@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="assets/hero-v5.svg" alt="FreeAgent6 — Claude-class AI coding for $0, local models and free tiers, 232 tests, MIT" width="100%">
+  <img src="assets/hero-v5.svg" alt="FreeAgent6 — Claude-class AI coding for $0, local models and free tiers, 252 tests, MIT" width="100%">
 </p>
 
 <p align="center">
@@ -59,7 +59,7 @@
 | 🧭 **Free-first router** | Ollama → Gemini → Groq → OpenRouter `:free`, automatic fallback on rate limits |
 | 🔐 **Safe by default** | Secret scanner, pre-commit `check` gate, diff preview, confirm-gated sandboxed tools |
 | 🪶 **Zero dependencies** | Pure Python 3.10+ stdlib — nothing to install, nothing to break |
-| 🧪 **232 tests** | Offline commands, CI on Python 3.10–3.14, secret scan on every push |
+| 🧪 **252 tests** | Offline commands, CI on Python 3.10–3.14, secret scan on every push |
 | 🔁 **Built in public** | Updates twice a day by [Keshav](https://keshavstack.vercel.app) — bug hunts first, then features |
 
 <p align="center">
@@ -91,6 +91,30 @@ people rely on every day: real users, real downloads, real contributors.
 There are no shortcuts in this repo — no fake stars, downloads, accounts,
 or engagement, ever. The growth plan is written down in
 [docs/GROWTH.md](docs/GROWTH.md), including what *not* to do.
+
+## What's new in v0.6.0
+
+Catch-up release after a 2–3 day pause — three days of backlog in one
+honest, dated release. Small-model context + honest routing:
+
+- **`freeagent6 map`** — offline repo outline (files + top-level
+  symbols, Python via AST) in a few hundred tokens, with a labelled
+  token estimate. Secret-bearing files are named, never read.
+  `ask --map` attaches it so small local models get the outline
+  instead of whole files.
+- **Prompt templates** — `freeagent6 templates` lists tight briefs
+  (`review`, `tests`, `explain`, `fix`, `refactor`, `docs`);
+  `ask --template fix "..."` wraps your task in one. Permissions
+  never widen.
+- **Which free routes actually answer** — `usage` now shows
+  per-provider attempts, success rate, and average latency, and
+  states when the daily quota counter resets (local midnight;
+  providers reset in their own timezone).
+- **Secret scanner hardened** — Groq/OpenRouter/GitLab/Stripe/npm/
+  PyPI/Hugging Face/JWT/webhook/URL-credential shapes, one finding
+  per leaked key, per-line `freeagent6:allow-secret` for fixtures.
+- **`sessions rename`** — rename preserving messages/timestamps,
+  refusing overwrites and corrupt files.
 
 ## What's new in v0.5.2
 
@@ -363,7 +387,7 @@ flags for your version. The essentials:
 | `freeagent6 test` | Detect and run this project's tests |
 | `freeagent6 ask --context 'src/*.py' "..."` | Attach files as agent context |
 | `freeagent6 usage --days 7` | Per-day usage dashboard |
-| `freeagent6 sessions [show\|delete\|export\|import\|prune]` | List, inspect, export/import, prune saved sessions |
+| `freeagent6 sessions [show\|delete\|export\|import\|prune\|rename]` | List, inspect, export/import, prune, rename saved sessions |
 | `freeagent6 doctor` | Which routes are ready, budget, $0 runway |
 | `freeagent6 doctor --live` | As above, plus live provider health probes |
 | `freeagent6 models` | Configured model for every provider route |
@@ -376,6 +400,8 @@ flags for your version. The essentials:
 | `freeagent6 stats [path] [--top N]` | Files/lines by language, largest files, test estimate, offline; `--exclude`, `--format markdown` |
 | `freeagent6 config --export/--import/--diff PATH` | Move config between machines, preview changes (never key values) |
 | `freeagent6 usage --alert-usd X` | Warn when month spend reaches $X; `--forecast` projects month end |
+| `freeagent6 map [path]` | Compact repo outline: files + symbols, offline; `--format markdown`, `--output`, attach with `ask --map` |
+| `freeagent6 templates [show NAME]` | Prompt templates for `ask --template NAME` (review/tests/explain/fix/refactor/docs) |
 | `freeagent6 scan-secrets [path]` | Scan for API keys/tokens/`.env` files before committing |
 | `freeagent6 completions <bash\|zsh\|fish>` | Print shell completions |
 | `freeagent6 demo` | Offline mock demo, no key or network needed |
@@ -550,7 +576,7 @@ Brand assets live in [`assets/`](assets/): [`logo.svg`](assets/logo.svg),
 
 Direction, not promises — dates move, and honest scope beats hype:
 
-- **Now (v0.5.2):** everything from v0.2.0 (sessions, diff preview +
+- **Now (v0.6.0):** everything from v0.2.0 (sessions, diff preview +
   `--dry-run`, profiles, completions, `--json`, fix hints, `doctor --live`)
   plus `init`/`AGENTS.md` project instructions, `commit-msg`, streaming,
   usage CSV export, `doctor --fix`, strict config validation, atomic
@@ -558,7 +584,9 @@ Direction, not promises — dates move, and honest scope beats hype:
   plus review/test/context/usage-dashboard (v0.4.0) and
   stats/config-portability/budget-alerts/todo/changelog (v0.5.0), and
   scriptable `doctor` exit codes + corrupt-session reporting (v0.5.1), and
-  shell-sandbox hardening + Ollama model guidance in `doctor` (v0.5.2).
+  shell-sandbox hardening + Ollama model guidance in `doctor` (v0.5.2),
+  and repo `map` + prompt templates + per-provider usage stats +
+  secret-scanner hardening + session rename (v0.6.0).
 - **Next:** more verified free-tier presets as they appear (and removal of
   dead ones), better small-model prompting for local Ollama models, richer
   session management, and packaging polish (PyPI releases, signed tags).
