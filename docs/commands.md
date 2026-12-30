@@ -11,7 +11,9 @@ Flags: `--yes` (auto-approve writes/commands), `--session NAME`
 (resume/save a named session), `--dry-run` (show diffs, change nothing),
 `--stream` (print tokens as they arrive; cannot combine with `--json`),
 `--context GLOB` (repeatable; attach matching files, capped at
-20 files / 60 KB), `--json`.
+20 files / 60 KB), `--map` (attach the compact repo outline, see
+`map` below), `--template NAME` (wrap the task in a prompt template,
+see `templates` below), `--json`.
 
 ### `chat`
 Interactive session. Same flags as `ask` minus `--stream`/`--json`.
@@ -52,13 +54,15 @@ pytest, `npm test`, `cargo test`, `go test ./...`, or `make test`.
 Prints the output tail and a pass/fail line; exit code mirrors the
 test run. `--command` overrides detection.
 
-### `sessions [list|show|delete|export|import|prune]`
+### `sessions [list|show|delete|export|import|prune|rename]`
 Persistent named sessions. `export <id> [--output FILE]` writes a
 portable JSON file (messages only — never keys or config);
 `import <file> [--as ID] [--force]` restores it on any machine and
 refuses to overwrite an existing session without `--force`.
 `prune --keep N` deletes all but the N most recently updated
-sessions. `list` shows message and character counts, and warns about
+sessions. `rename OLD --as NEW` renames a session preserving its
+messages and timestamps, refusing to overwrite an existing session
+or to rename a corrupt file. `list` shows message and character counts, and warns about
 corrupt session files instead of hiding them (they appear under
 `"corrupt"` in `--json` output and are never deleted automatically).
 
@@ -124,6 +128,13 @@ any paid spend is recorded. Warnings go to stderr (CSV stdout stays
 pure) and to the `alert` field in `--json` output; `doctor` shows
 the same warning. Alerts only report — the hard budget guard is
 unchanged.
+
+Per-provider attempts, success rate, and average latency are
+shown when recorded (failed attempts count toward the local daily
+cap, never as requests/tokens/spend), and the report states when
+the local daily quota counter resets — local midnight, with
+timezone; providers reset their own quotas in their own timezone
+(`quota_reset` in `--json`, same in `doctor`).
 
 `--forecast` projects month-end spend at your current pace
 (spend so far ÷ days elapsed × days in month) and warns if that pace
@@ -195,9 +206,32 @@ paths matching a glob — `--exclude '*.md'` for a code-only view,
 table ready for a README or release note, with the test count still
 labelled an estimate. A missing path is an error.
 
+### `map [path] [--max-files N] [--exclude GLOB] [--format text|markdown] [--output PATH] [--force] [--json]`
+Compact offline repo outline: files, line counts, and top-level
+symbols (Python via AST, including class methods; JS/TS, Go, Rust,
+Java/Kotlin/C#, Ruby, PHP, shell, and C/C++ via conservative
+declaration patterns), plus a labelled token estimate for the map
+itself. Skips VCS/dependency/cache directories, symlinks, binary
+and oversized files. Secret-bearing files (`.env*`, key material)
+are named but never read. `--output` refuses to overwrite without
+`--force`. Attach the outline to a task with `ask --map "..."` so
+small local models get the map instead of whole files.
+
+### `templates [list|show NAME] [--json]`
+Built-in prompt templates: `review`, `tests`, `explain`, `fix`,
+`refactor`, `docs`. `templates show fix` prints the full brief;
+`ask --template fix "<task>"` wraps your task in it. Templates
+never widen permissions — confirmation gates, the sandbox, and
+the $0 budget guard apply exactly as without them.
+
 ### `scan-secrets [path]`
-Scan a tree for API keys, tokens, private keys, and `.env` files.
-Exits non-zero on findings. Also runs in CI and as a pre-commit hook.
+Scan a tree for API keys, tokens, private keys, and `.env` files
+(including Groq/OpenRouter/GitLab/Stripe/npm/PyPI/Hugging Face
+shapes, JWTs, Slack/Discord webhooks, and credentials embedded in
+URLs; one finding per leaked key). A line carrying
+`freeagent6:allow-secret` is skipped — the per-line escape hatch
+for obviously-fake fixtures. Exits non-zero on findings. Also
+runs in CI and as a pre-commit hook.
 
 ### `demo`
 Offline mock demo — no key, no network. Shows the tool-call shape.

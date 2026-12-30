@@ -7,6 +7,24 @@ Nothing here is a promise of dates. Priorities and decision process:
 
 ## Shipped
 
+### v0.6.0 — 2026-12-30
+Repo `map` (offline file/symbol outline, `ask --map`), prompt
+templates (`templates`, `ask --template`), per-provider usage
+stats (attempts/success/latency) with explicit quota-reset
+reporting, secret-scanner hardening (more token shapes, one
+finding per leak, per-line allow marker), and `sessions rename`.
+Catch-up release after a 2–3 day pause; 252 tests.
+
+### v0.5.2 — 2026-12-27
+Shell-sandbox hardening and Ollama model guidance in `doctor`.
+
+### v0.5.0 — 2026-12-26
+Offline toolbox (`check`/`todo`/`changelog`/`stats`), portable
+config (export/import/diff), budget alerts + forecast.
+
+### v0.4.0 — 2026-12-25
+Diff `review`, test runner, `--context` files, usage dashboard.
+
 ### v0.3.0 — 2026-12-24
 Project scaffolding (`init` + `AGENTS.md` project instructions),
 `commit-msg` generation with offline fallback, `ask --stream`, usage

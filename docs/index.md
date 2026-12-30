@@ -84,6 +84,8 @@ See [Install](install.md) for details and other install routes.
 | `freeagent6 config --export/--import/--diff` | Move config between machines, secret-safe, preview first |
 | `freeagent6 usage --alert-usd X --forecast` | Budget alerts + month-end spend projection |
 | `freeagent6 commit-msg` | Draft a conventional commit message |
+| `freeagent6 map [path]` | Compact repo outline: files + symbols, offline; attach with `ask --map` |
+| `freeagent6 templates` | Prompt templates for `ask --template NAME` |
 
 Useful flags everywhere they apply: `--json` for machine-readable output,
 `--session <name>` to save/resume a conversation, `--dry-run` to preview

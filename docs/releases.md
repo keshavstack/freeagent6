@@ -16,6 +16,8 @@ downloadable releases are on
 
 | Version | Theme |
 |---|---|
+| 0.6.0 | Repo `map` + prompt templates, per-provider usage stats, secret-scanner hardening, session rename (catch-up release) |
+| 0.5.2 | Shell-sandbox hardening, Ollama model guidance in `doctor` |
 | 0.5.1 | Scriptable `doctor` exit codes, corrupt-session reporting, finite-number flag validation |
 | 0.5.0 | Repo `stats`, portable config (export/import/diff), budget alerts + forecast, offline toolbox (`check`/`todo`/`changelog`) |
 | 0.4.0 | `review` + `test` runner, `--context` files, usage dashboard |
