@@ -14,6 +14,7 @@ with `PYTHONPATH=.` exactly as shown:
 | `budget_alert.py` | Budget-alert warnings, including paid spend at the $0 default |
 | `precommit_check.py` | The `check` gate: secrets fail, FIXME warns (fails with `--strict`) |
 | `doctor_gate.py` | Gating a script/CI job on $0 readiness via `doctor`'s exit code |
+| `repo_map.py` | Compact repo outline: files + symbols, token estimate, secret files never read |
 
 > Verified by running every example below. Outputs are real; dates and
 > token counts in the usage export will differ on your machine.
@@ -45,8 +46,8 @@ Every call is recorded locally; export it for your own analysis:
 
 ```console
 $ PYTHONPATH=. python examples/usage_export.py
-date,provider,model,input_tokens,output_tokens,total_tokens,cost_usd
-2026-12-26,mock,mock-1,163,34,197,0.0
+date,provider,model,input_tokens,output_tokens,total_tokens,cost_usd,ok,latency_ms
+2026-12-26,mock,mock-1,163,34,197,0.0,true,
 ```
 
 ## Offline diff review — `review_offline.py`
