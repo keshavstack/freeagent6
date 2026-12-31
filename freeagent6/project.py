@@ -305,8 +305,22 @@ CONTEXT_MAX_BYTES = 60_000
 
 
 def load_context_files(patterns: list[str],
-                       root: str | Path = ".") -> dict[str, Any]:
-    """Expand --context globs into capped file contents for the agent."""
+                       root: str | Path = ".",
+                       max_chars: int = CONTEXT_MAX_BYTES,
+                       exclude: list[str] | None = None) -> dict[str, Any]:
+    """Expand --context globs into capped file contents for the agent.
+
+    ``max_chars`` is the visible context budget (the caller reports it and
+    the token estimate); ``exclude`` globs drop matches. Secret-bearing
+    files are refused outright -- context must never carry a credential
+    to a model, even when the user globbed it in by accident.
+    """
+    import fnmatch as _fnmatch
+
+    from .repomap import _is_secret_file
+
+    if max_chars < 1:
+        raise ValueError("--context-max-chars must be >= 1")
     root = Path(root)
     seen: list[Path] = []
     for pattern in patterns:
@@ -315,17 +329,30 @@ def load_context_files(patterns: list[str],
         for match in matches:
             if match.is_file() and match not in seen:
                 seen.append(match)
+    if exclude:
+        seen = [p for p in seen if not any(
+            _fnmatch.fnmatch(str(p.relative_to(root))
+                             if p.is_relative_to(root) else str(p), pat)
+            or _fnmatch.fnmatch(p.name, pat) for pat in exclude)]
+    secret = [str(p) for p in seen if _is_secret_file(p)]
+    if secret:
+        raise ValueError(
+            "refusing to attach secret-bearing file(s) as context: "
+            + ", ".join(secret)
+            + " (keys belong in the environment, never in a prompt)")
     if patterns and not seen:
         raise ValueError("no files matched --context pattern(s): "
                          + ", ".join(patterns))
     chunks: list[str] = []
     total = 0
     used: list[str] = []
+    truncated = False
     for path in seen[:CONTEXT_MAX_FILES]:
-        raw = path.read_bytes()[:CONTEXT_MAX_BYTES]
+        raw = path.read_bytes()[:max_chars]
         text = raw.decode("utf-8", errors="replace")
-        if total + len(text) > CONTEXT_MAX_BYTES:
-            text = text[:max(0, CONTEXT_MAX_BYTES - total)]
+        if total + len(text) > max_chars:
+            text = text[:max(0, max_chars - total)]
+            truncated = True
         if not text:
             break
         rel = str(path.relative_to(root)) if path.is_relative_to(root) \
@@ -333,7 +360,10 @@ def load_context_files(patterns: list[str],
         chunks.append(f"--- {rel} ---\n{text}")
         used.append(rel)
         total += len(text)
-        if total >= CONTEXT_MAX_BYTES:
+        if total >= max_chars:
+            truncated = truncated or len(seen) > len(used)
             break
     return {"files": used, "chars": total,
+            "estimated_tokens": max(1, (total + 3) // 4) if total else 0,
+            "truncated": truncated,
             "text": "\n\n".join(chunks)}

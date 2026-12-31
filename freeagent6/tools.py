@@ -1,6 +1,7 @@
 """Agent tools with confirmation gates, a project-root sandbox, and dry-run diffs."""
 from __future__ import annotations
 
+import contextlib
 import difflib
 import re
 import shlex
@@ -8,6 +9,9 @@ import subprocess
 from collections.abc import Callable
 from pathlib import Path
 from typing import Any
+
+from .checkpoints import CheckpointStore
+from .search import render_search_text, search_code
 
 # Read-only commands allowed without confirmation. Everything else asks first.
 # A safe prefix alone is NOT enough: `find . -delete`, `find . -exec ... +`,
@@ -61,11 +65,21 @@ class Tools:
     def __init__(self, root: str | Path = ".",
                  confirm: Callable[[str], bool] | None = None,
                  auto_approve: bool = False,
-                 dry_run: bool = False) -> None:
+                 dry_run: bool = False,
+                 checkpoints: bool = True) -> None:
         self.root = Path(root).resolve()
         self.confirm = confirm or _confirm_default
         self.auto_approve = auto_approve
         self.dry_run = dry_run
+        self.checkpoints = checkpoints
+
+    def _checkpoint(self, label: str,
+                    files: list[tuple[str, str | None, str | None]]) -> None:
+        """Record an undo checkpoint; never let bookkeeping break an edit."""
+        if not self.checkpoints or self.dry_run:
+            return
+        with contextlib.suppress(OSError):
+            CheckpointStore(self.root).record(label, files)
 
     def _path(self, rel: str) -> Path:
         p = (self.root / rel).resolve()
@@ -120,9 +134,11 @@ class Tools:
             return f"[dry-run] would write {path}:\n{diff}"
         self._gate(f"write {path}\n{diff[:2000]}")
         p = self._path(path)
+        before = p.read_text(errors="replace") if p.is_file() else None
         p.parent.mkdir(parents=True, exist_ok=True)
         p.write_text(content)
-        return f"wrote {path} ({len(content)} chars)"
+        self._checkpoint(f"write {path}", [(path, before, content)])
+        return f"wrote {path} ({len(content)} chars) [undo: freeagent6 undo]"
 
     def edit_file(self, path: str, old: str, new: str) -> str:
         diff = self.preview_edit(path, old, new)
@@ -130,8 +146,10 @@ class Tools:
             return f"[dry-run] would edit {path}:\n{diff}"
         text = self._path(path).read_text(errors="replace")
         self._gate(f"edit {path}\n{diff[:2000]}")
-        self._path(path).write_text(text.replace(old, new, 1))
-        return f"edited {path}"
+        after = text.replace(old, new, 1)
+        self._path(path).write_text(after)
+        self._checkpoint(f"edit {path}", [(path, text, after)])
+        return f"edited {path} [undo: freeagent6 undo]"
 
     def apply_edits(self, edits: list[dict[str, Any]]) -> str:
         """Apply several write/edit operations as one transaction.
@@ -191,7 +209,11 @@ class Tools:
                 except OSError:
                     pass
             raise ToolDenied(f"transaction rolled back: {e}") from e
-        return "applied edits: " + ", ".join(rel for _, rel, _, _ in plan)
+        self._checkpoint(
+            f"apply_edits ({len(plan)} file(s))",
+            [(rel, old, new) for _p, rel, old, new in plan])
+        return ("applied edits: " + ", ".join(rel for _, rel, _, _ in plan)
+                + " [undo: freeagent6 undo]")
 
     def _arg_inside_root(self, token: str) -> bool:
         """True when ``token``, read as a path, stays in the project root.
@@ -276,6 +298,16 @@ class Tools:
     def git_diff(self) -> str:
         return self.run_shell("git diff")
 
+    def search_code(self, pattern: str, glob: str | None = None,
+                    regex: bool = False, ignore_case: bool = False) -> str:
+        """Read-only codebase search; secret files are never read."""
+        try:
+            result = search_code(pattern, self.root, glob=glob,
+                                 regex=regex, ignore_case=ignore_case)
+        except ValueError as e:
+            raise ToolDenied(str(e)) from e
+        return render_search_text(result)
+
     def dispatch(self, name: str, args: dict[str, Any]) -> str:
         table: dict[str, Callable[..., str]] = {
             "read_file": self.read_file, "list_files": self.list_files,
@@ -284,6 +316,7 @@ class Tools:
             "preview_write": self.preview_write,
             "preview_edit": self.preview_edit,
             "apply_edits": self.apply_edits,
+            "search_code": self.search_code,
         }
         fn = table.get(name)
         if fn is None:

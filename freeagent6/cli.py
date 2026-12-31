@@ -12,6 +12,7 @@ from typing import Any
 
 from . import __version__
 from .agent import Agent
+from .checkpoints import CheckpointError, CheckpointStore
 from .completions import SHELLS, generate
 from .config import (
     FREE_MODELS,
@@ -55,6 +56,7 @@ from .router import (
     budget_alert,
     quota_reset_info,
 )
+from .search import render_search_text, search_code
 from .secrets import scan_tree
 from .sessions import (
     SessionStore,
@@ -99,12 +101,17 @@ def _make_agent(args: argparse.Namespace, cfg: Config) -> tuple[Agent, SessionSt
               file=sys.stderr)
     patterns = getattr(args, "context", None) or []
     if patterns:
-        ctx = load_context_files(patterns)
+        ctx = load_context_files(
+            patterns,
+            max_chars=getattr(args, "context_max_chars", 60_000) or 60_000,
+            exclude=getattr(args, "context_exclude", None) or [])
         note = {"role": "user", "content":
                 "Context files the user attached:\n\n" + ctx["text"]}
         initial = [note, *(initial or [])]
-        print(f"[context: {len(ctx['files'])} file(s), "
-              f"{ctx['chars']} chars]", file=sys.stderr)
+        print(f"[context: {len(ctx['files'])} file(s), {ctx['chars']} chars, "
+              f"~{ctx['estimated_tokens']} tokens estimated"
+              + (", truncated to budget" if ctx["truncated"] else "") + "]",
+              file=sys.stderr)
     tools = Tools(".", auto_approve=getattr(args, "yes", False),
                   dry_run=getattr(args, "dry_run", False))
     agent = Agent(Router(cfg), tools, max_steps=cfg.max_steps,
@@ -125,6 +132,16 @@ def cmd_ask(args: argparse.Namespace) -> int:
         print("error: --stream and --json cannot be combined", file=sys.stderr)
         return 2
     task = " ".join(args.task)
+    if getattr(args, "stdin", False):
+        piped = sys.stdin.read()
+        if not piped.strip():
+            print("error: --stdin given but stdin was empty", file=sys.stderr)
+            return 2
+        task = (task + "\n\n" if task else "") + \
+            "Input piped on stdin:\n\n" + piped[:100_000]
+    if not task.strip():
+        print("error: give a task, or pipe one with --stdin", file=sys.stderr)
+        return 2
     if getattr(args, "template", None):
         task = apply_template(args.template, task)
     try:
@@ -175,10 +192,21 @@ def cmd_chat(args: argparse.Namespace) -> int:
             return 130
         if not task:
             continue
-        if task in ("/help", "/compact", "/exit", "/quit"):
+        if task in ("/help", "/compact", "/exit", "/quit",
+                    "/undo", "/redo"):
             if task == "/help":
-                print("Commands: /compact (shrink history), /exit. "
-                      "Anything else is sent to the agent.")
+                print("Commands: /compact (shrink history), /undo, /redo, "
+                      "/exit. Anything else is sent to the agent.")
+            elif task in ("/undo", "/redo"):
+                store_cp = CheckpointStore(".")
+                try:
+                    done = (store_cp.undo() if task == "/undo"
+                            else store_cp.redo())
+                    for item in done:
+                        print(f"{task[1:]}: {item['label']} "
+                              f"({', '.join(item['files'])})")
+                except CheckpointError as e:
+                    print(f"error: {e}", file=sys.stderr)
             elif task == "/compact":
                 changed = agent.compact(max_chars=1)
                 print(f"History compacted ({len(agent.messages)} messages)."
@@ -850,6 +878,153 @@ def cmd_test(args: argparse.Namespace) -> int:
     return 0 if result["passed"] else 1
 
 
+def cmd_undo_redo(args: argparse.Namespace) -> int:
+    store = CheckpointStore(".")
+    direction = args.cmd  # "undo" or "redo"
+    if args.list:
+        entries = store.list_entries()
+        if args.json:
+            _emit_json({"ok": True, **entries})
+        else:
+            for stack in ("undo", "redo"):
+                print(f"{stack} stack ({len(entries[stack])}):")
+                for e in reversed(entries[stack]):
+                    print(f"  {e['label']} — {', '.join(e['files'])}")
+            if not entries["undo"] and not entries["redo"]:
+                print("  (no checkpoints yet; agent edits create them)")
+        return 0
+    if not args.yes:
+        stack_entries = store.list_entries()[direction]
+        if not stack_entries:
+            print(f"error: nothing to {direction}", file=sys.stderr)
+            return 1
+        nxt = stack_entries[-1]
+        try:
+            answer = input(f"{direction} '{nxt['label']}' "
+                           f"({', '.join(nxt['files'])})? [y/N] ")
+        except EOFError:
+            answer = ""
+        if answer.strip().lower() not in ("y", "yes"):
+            print("cancelled")
+            return 1
+    try:
+        done = (store.undo(steps=args.steps, force=args.force)
+                if direction == "undo"
+                else store.redo(steps=args.steps, force=args.force))
+    except CheckpointError as e:
+        if args.json:
+            _emit_json({"ok": False, "error": str(e)})
+        else:
+            print(f"error: {e}", file=sys.stderr)
+        return 1
+    if args.json:
+        _emit_json({"ok": True, "action": direction, "done": done})
+    else:
+        for item in done:
+            print(f"{direction}: {item['label']} "
+                  f"({', '.join(item['files'])})")
+    return 0
+
+
+def cmd_search(args: argparse.Namespace) -> int:
+    result = search_code(args.pattern, args.path, glob=args.glob,
+                         regex=args.regex, ignore_case=args.ignore_case,
+                         max_results=args.max_results)
+    if args.json:
+        _emit_json({"ok": True, **result})
+    else:
+        print(render_search_text(result))
+    return 0 if result["matches"] else 1
+
+
+def cmd_fix(args: argparse.Namespace) -> int:
+    """Test-fix loop: run tests, feed failures to the agent, re-run.
+
+    Bounded rounds, same confirmation gates/sandbox/$0 guard as `ask`.
+    Passing tests mean no model call at all. Every edit the agent makes
+    is checkpointed, so `freeagent6 undo` reverses the whole attempt
+    one edit at a time.
+    """
+    if args.max_rounds < 1 or args.max_rounds > 10:
+        print("error: --max-rounds must be between 1 and 10",
+              file=sys.stderr)
+        return 2
+    cfg = _load(args)
+    rounds: list[dict[str, Any]] = []
+    result = run_tests(".", command=args.command, timeout=args.timeout)
+    rounds.append({"round": 0, **result})
+    if result["passed"]:
+        payload = {"ok": True, "fixed": False, "already_passing": True,
+                   "rounds": rounds}
+        if args.json:
+            _emit_json(payload)
+        else:
+            print(f"$ {' '.join(result['command'])}")
+            print("tests already pass — no model call needed")
+        return 0
+    agent, store = _make_agent(args, cfg)
+    for round_no in range(1, args.max_rounds + 1):
+        if not args.json:
+            print(f"[fix round {round_no}/{args.max_rounds}: tests failed "
+                  f"(exit {result['exit_code']}); asking the agent]")
+        task = (
+            "The test suite is failing. Fix the code so the tests pass. "
+            "Do not weaken or delete tests unless a test is plainly wrong "
+            "and you say why. Make the smallest change that fixes the "
+            "failure.\n\n"
+            f"Test command: {' '.join(result['command'])}\n"
+            f"Exit code: {result['exit_code']}\n"
+            f"Output (tail):\n{result['output_tail']}")
+        if args.focus:
+            task += f"\n\nFocus: {args.focus}"
+        try:
+            answer = agent.run(
+                task, on_event=lambda e: print(f"[{e}]", file=sys.stderr))
+        except (AllProvidersFailed, BudgetExceeded) as e:
+            _save_session(args, agent, store)
+            if args.json:
+                _emit_json({"ok": False, "error": str(e), "rounds": rounds})
+            else:
+                print(f"error: {e}", file=sys.stderr)
+            return 1
+        _save_session(args, agent, store)
+        if not args.json:
+            print(answer)
+        if args.dry_run:
+            payload = {"ok": False, "fixed": False, "dry_run": True,
+                       "rounds": rounds}
+            if args.json:
+                _emit_json(payload)
+            else:
+                print("[dry-run] diffs shown above; tests not re-run")
+            return 1
+        # Same-size edits within one second can leave stale .pyc files
+        # that Python happily reuses; clear caches before re-running.
+        for cache in Path(".").rglob("__pycache__"):
+            if ".venv" not in cache.parts and ".git" not in cache.parts:
+                for stale in cache.glob("*.pyc"):
+                    stale.unlink(missing_ok=True)
+        result = run_tests(".", command=args.command, timeout=args.timeout)
+        rounds.append({"round": round_no, **result})
+        if result["passed"]:
+            if args.json:
+                _emit_json({"ok": True, "fixed": True, "rounds": rounds})
+            else:
+                print(f"tests pass after {round_no} fix round(s) "
+                      f"({' '.join(result['command'])}, "
+                      f"{result['duration_s']}s). "
+                      "Undo any edit with `freeagent6 undo`.")
+            return 0
+    if args.json:
+        _emit_json({"ok": False, "fixed": False, "rounds": rounds})
+    else:
+        print(f"tests still failing after {args.max_rounds} round(s); "
+              "last output:")
+        print(result["output_tail"])
+        print("Edits are checkpointed: `freeagent6 undo --list`.")
+    return 1
+
+
 def cmd_todo(args: argparse.Namespace) -> int:
     if args.json and args.format == "markdown":
         print("error: --json and --format markdown cannot be combined; "
@@ -1099,7 +1274,8 @@ def build_parser() -> argparse.ArgumentParser:
     sub = ap.add_subparsers(dest="cmd", required=True)
 
     p = sub.add_parser("ask", help="one-shot agent task")
-    p.add_argument("task", nargs="+")
+    p.add_argument("task", nargs="*",
+                   help="the task (optional with --stdin)")
     p.add_argument("--yes", action="store_true",
                    help="auto-approve writes/commands")
     p.add_argument("--session", default=None,
@@ -1112,6 +1288,15 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--template", default=None, metavar="NAME",
                    help="wrap the task in a prompt template "
                         "(see `freeagent6 templates`)")
+    p.add_argument("--stdin", action="store_true",
+                   help="append piped stdin to the task "
+                        "(e.g. `git diff | freeagent6 ask --stdin review`)")
+    p.add_argument("--context-max-chars", type=int, default=60_000,
+                   metavar="N",
+                   help="context budget in chars (default 60000)")
+    p.add_argument("--context-exclude", action="append", default=[],
+                   metavar="GLOB",
+                   help="exclude matching context files (repeatable)")
     p.add_argument("--map", action="store_true",
                    help="attach a compact repo map as context "
                         "(offline outline; see `freeagent6 map`)")
@@ -1131,6 +1316,10 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--context", action="append", default=[],
                    metavar="GLOB",
                    help="attach matching files as context (repeatable)")
+    p.add_argument("--context-max-chars", type=int, default=60_000,
+                   metavar="N", help="context budget in chars")
+    p.add_argument("--context-exclude", action="append", default=[],
+                   metavar="GLOB", help="exclude context files (repeatable)")
     p.add_argument("--map", action="store_true",
                    help="attach a compact repo map as context")
     _common(p)
@@ -1412,6 +1601,66 @@ def build_parser() -> argparse.ArgumentParser:
                    help="template name (for show)")
     p.add_argument("--json", action="store_true", help="machine-readable output")
     p.set_defaults(fn=cmd_templates)
+
+    for name, help_text in (
+            ("undo", "undo the last agent edit (checkpoint)"),
+            ("redo", "redo an undone agent edit")):
+        p = sub.add_parser(name, help=help_text)
+        p.add_argument("--steps", type=int, default=1, metavar="N",
+                       help="how many checkpoints to step (default 1)")
+        p.add_argument("--list", action="store_true",
+                       help="list undo/redo checkpoints, change nothing")
+        p.add_argument("--yes", action="store_true",
+                       help="skip the confirmation prompt")
+        p.add_argument("--force", action="store_true",
+                       help="override the changed-since-checkpoint guard")
+        p.add_argument("--json", action="store_true",
+                       help="machine-readable output")
+        p.set_defaults(fn=cmd_undo_redo)
+
+    p = sub.add_parser("search", help="search the codebase (offline)")
+    p.add_argument("pattern", help="text to search for")
+    p.add_argument("path", nargs="?", default=".")
+    p.add_argument("--glob", default=None, metavar="GLOB",
+                   help="only search matching files, e.g. '*.py'")
+    p.add_argument("--regex", action="store_true",
+                   help="treat PATTERN as a regular expression")
+    p.add_argument("-i", "--ignore-case", action="store_true")
+    p.add_argument("--max-results", type=int, default=100, metavar="N")
+    p.add_argument("--json", action="store_true", help="machine-readable output")
+    p.set_defaults(fn=cmd_search)
+
+    p = sub.add_parser(
+        "fix", help="run tests, ask the agent to fix failures, re-run",
+        epilog="examples:\n"
+               "  freeagent6 fix                  # detect tests, loop\n"
+               "  freeagent6 fix --max-rounds 2 --yes\n"
+               "  freeagent6 fix --dry-run        # diffs only",
+        formatter_class=argparse.RawDescriptionHelpFormatter)
+    p.add_argument("--command", default=None,
+                   help="test command (default: auto-detect)")
+    p.add_argument("--timeout", type=int, default=600, metavar="SECONDS")
+    p.add_argument("--max-rounds", type=int, default=3, metavar="N",
+                   help="fix attempts before giving up (default 3)")
+    p.add_argument("--focus", default=None,
+                   help="extra guidance for the agent")
+    p.add_argument("--yes", action="store_true",
+                   help="auto-approve writes/commands")
+    p.add_argument("--dry-run", action="store_true",
+                   help="show diffs; write nothing")
+    p.add_argument("--session", default=None,
+                   help="resume/save this named session")
+    p.add_argument("--context", action="append", default=[], metavar="GLOB",
+                   help="attach matching files as context (repeatable)")
+    p.add_argument("--context-max-chars", type=int, default=60_000,
+                   metavar="N", help="context budget in chars")
+    p.add_argument("--context-exclude", action="append", default=[],
+                   metavar="GLOB", help="exclude context files (repeatable)")
+    p.add_argument("--map", action="store_true",
+                   help="attach a compact repo map as context")
+    p.add_argument("--json", action="store_true", help="machine-readable output")
+    _common(p)
+    p.set_defaults(fn=cmd_fix)
 
     p = sub.add_parser("scan-secrets", help="scan tree for leaked keys")
     p.add_argument("path", nargs="?", default=".")

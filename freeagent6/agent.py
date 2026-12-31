@@ -18,8 +18,9 @@ To use a tool, emit exactly one fenced block:
 ```
 Tools: read_file(path), list_files(path), write_file(path, content),
 edit_file(path, old, new), preview_write(path, content),
-preview_edit(path, old, new), apply_edits(edits=[{path, content} or
-{path, old, new}, ...]) for atomic multi-file changes, run_shell(command),
+preview_edit(path, old, new), search_code(pattern, glob?, regex?,
+ignore_case?), apply_edits(edits=[{path, content} or {path, old, new},
+...]) for atomic multi-file changes, run_shell(command),
 git_diff().
 Writes and non-read-only commands need user confirmation. Prefer small edits.
 When done, reply with a plain summary and no tool block."""

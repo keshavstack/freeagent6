@@ -10,9 +10,11 @@ GLOBAL_FLAGS = ["--version", "--config", "--profile", "--help"]
 
 COMMAND_FLAGS: dict[str, list[str]] = {
     "ask": ["--yes", "--session", "--dry-run", "--stream", "--json",
-            "--context", "--template", "--map", "--config",
+            "--context", "--template", "--map", "--stdin",
+            "--context-max-chars", "--context-exclude", "--config",
             "--profile", "--help"],
     "chat": ["--yes", "--session", "--dry-run", "--context", "--map",
+             "--context-max-chars", "--context-exclude",
              "--config",
              "--profile",
              "--help"],
@@ -45,6 +47,14 @@ COMMAND_FLAGS: dict[str, list[str]] = {
     "map": ["--max-files", "--exclude", "--format", "--output", "--force",
             "--json", "--help"],
     "templates": ["--json", "--help"],
+    "undo": ["--steps", "--list", "--yes", "--force", "--json", "--help"],
+    "redo": ["--steps", "--list", "--yes", "--force", "--json", "--help"],
+    "search": ["--glob", "--regex", "--ignore-case", "--max-results",
+               "--json", "--help"],
+    "fix": ["--command", "--timeout", "--max-rounds", "--focus", "--yes",
+            "--dry-run", "--session", "--context", "--context-max-chars",
+            "--context-exclude", "--map", "--json", "--config", "--profile",
+            "--help"],
     "scan-secrets": ["--help"],
     "demo": ["--help"],
 }
