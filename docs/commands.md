@@ -11,14 +11,17 @@ Flags: `--yes` (auto-approve writes/commands), `--session NAME`
 (resume/save a named session), `--dry-run` (show diffs, change nothing),
 `--stream` (print tokens as they arrive; cannot combine with `--json`),
 `--context GLOB` (repeatable; attach matching files, capped at
-20 files / 60 KB), `--map` (attach the compact repo outline, see
-`map` below), `--template NAME` (wrap the task in a prompt template,
-see `templates` below), `--json`.
+20 files / 60 KB by default), `--context-max-chars N` (context budget),
+`--context-exclude GLOB` (repeatable), `--map` (attach the compact repo
+outline, see `map` below), `--template NAME` (wrap the task in a prompt
+template, see `templates` below), `--stdin` (append piped input, e.g.
+`git diff | freeagent6 ask --stdin "review this"`), `--json`.
+Secret-bearing context files (`.env*`, key material) are refused.
 
 ### `chat`
 Interactive session. Same flags as `ask` minus `--stream`/`--json`.
-In-chat commands: `/compact` (shrink long history locally), `/help`,
-`/exit`. Long histories also compact automatically.
+In-chat commands: `/compact` (shrink long history locally), `/undo`,
+`/redo`, `/help`, `/exit`. Long histories also compact automatically.
 
 ### `init [path]`
 Scaffold a project: creates `freeagent6.json` (free routes, $0 budget,
@@ -53,6 +56,26 @@ Detect and run this project's tests: unittest (`tests/test_*.py`),
 pytest, `npm test`, `cargo test`, `go test ./...`, or `make test`.
 Prints the output tail and a pass/fail line; exit code mirrors the
 test run. `--command` overrides detection.
+
+### `fix [--command CMD] [--max-rounds N] [--focus TEXT] [--yes] [--dry-run] [--json]`
+Test-fix loop: run the detected tests; if they fail, feed the failure
+output to the agent, let it edit (same confirmation gates, sandbox, and
+$0 guard as `ask`), then re-run — up to `--max-rounds` attempts
+(default 3). Passing tests make no model call. Every edit is
+checkpointed, so `undo` reverses it. Exit 0 only when tests pass.
+
+### `undo [--steps N] [--list] [--yes] [--force] [--json]` / `redo ...`
+Every agent write/edit/transaction records a checkpoint under
+`.freeagent6/checkpoints/` (last 50). `undo` restores the exact
+before-state, `redo` reapplies it. Both refuse when a file changed
+since the checkpoint (newer work is never clobbered) unless `--force`.
+`--list` shows both stacks without changing anything.
+
+### `search PATTERN [path] [--glob GLOB] [--regex] [-i] [--max-results N] [--json]`
+Offline codebase search. Secret-bearing files are never read, binary
+and oversized files are skipped, results are capped (default 100).
+Exit 0 when something matched, 1 when nothing did. The agent has the
+same capability as the `search_code` tool.
 
 ### `sessions [list|show|delete|export|import|prune|rename]`
 Persistent named sessions. `export <id> [--output FILE]` writes a

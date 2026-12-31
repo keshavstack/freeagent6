@@ -7,6 +7,11 @@ Nothing here is a promise of dates. Priorities and decision process:
 
 ## Shipped
 
+### v0.7.0 — 2026-12-31
+Undo/redo edit checkpoints, `fix` test-fix loop, offline codebase
+`search` (+ agent `search_code` tool), `ask --stdin`, context budget
+controls with secret-context refusal. 271 tests.
+
 ### v0.6.0 — 2026-12-30
 Repo `map` (offline file/symbol outline, `ask --map`), prompt
 templates (`templates`, `ask --template`), per-provider usage

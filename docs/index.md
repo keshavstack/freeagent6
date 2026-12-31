@@ -86,6 +86,9 @@ See [Install](install.md) for details and other install routes.
 | `freeagent6 commit-msg` | Draft a conventional commit message |
 | `freeagent6 map [path]` | Compact repo outline: files + symbols, offline; attach with `ask --map` |
 | `freeagent6 templates` | Prompt templates for `ask --template NAME` |
+| `freeagent6 fix` | Test-fix loop: run tests, agent fixes, re-run |
+| `freeagent6 undo` / `redo` | Checkpointed agent edits, safely reversible |
+| `freeagent6 search PATTERN` | Offline codebase search; secret files never read |
 
 Useful flags everywhere they apply: `--json` for machine-readable output,
 `--session <name>` to save/resume a conversation, `--dry-run` to preview

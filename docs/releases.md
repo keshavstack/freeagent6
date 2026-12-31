@@ -16,6 +16,7 @@ downloadable releases are on
 
 | Version | Theme |
 |---|---|
+| 0.7.0 | Undo/redo checkpoints, `fix` test-fix loop, codebase `search`, `ask --stdin`, context budgets |
 | 0.6.0 | Repo `map` + prompt templates, per-provider usage stats, secret-scanner hardening, session rename (catch-up release) |
 | 0.5.2 | Shell-sandbox hardening, Ollama model guidance in `doctor` |
 | 0.5.1 | Scriptable `doctor` exit codes, corrupt-session reporting, finite-number flag validation |
