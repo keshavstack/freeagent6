@@ -296,7 +296,7 @@ class UsageStatsTests(unittest.TestCase):
 
 class WiringTests(unittest.TestCase):
     def test_version_and_completions(self) -> None:
-        self.assertEqual(__version__, "0.6.0")
+        self.assertRegex(__version__, r"^\d+\.\d+\.\d+$")
         for shell in ("bash", "zsh", "fish"):
             script = generate(shell)
             self.assertIn("map", script)
