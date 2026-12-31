@@ -15,6 +15,7 @@ with `PYTHONPATH=.` exactly as shown:
 | `precommit_check.py` | The `check` gate: secrets fail, FIXME warns (fails with `--strict`) |
 | `doctor_gate.py` | Gating a script/CI job on $0 readiness via `doctor`'s exit code |
 | `repo_map.py` | Compact repo outline: files + symbols, token estimate, secret files never read |
+| `undo_checkpoint.py` | Checkpointed agent edits with undo/redo |
 
 > Verified by running every example below. Outputs are real; dates and
 > token counts in the usage export will differ on your machine.
