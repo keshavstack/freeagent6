@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="assets/hero-v5.svg" alt="FreeAgent6 — Claude-class AI coding for $0, local models and free tiers, 252 tests, MIT" width="100%">
+  <img src="assets/hero-v5.svg" alt="FreeAgent6 — Claude-class AI coding for $0, local models and free tiers, 271 tests, MIT" width="100%">
 </p>
 
 <p align="center">
@@ -59,7 +59,7 @@
 | 🧭 **Free-first router** | Ollama → Gemini → Groq → OpenRouter `:free`, automatic fallback on rate limits |
 | 🔐 **Safe by default** | Secret scanner, pre-commit `check` gate, diff preview, confirm-gated sandboxed tools |
 | 🪶 **Zero dependencies** | Pure Python 3.10+ stdlib — nothing to install, nothing to break |
-| 🧪 **252 tests** | Offline commands, CI on Python 3.10–3.14, secret scan on every push |
+| 🧪 **271 tests** | Offline commands, CI on Python 3.10–3.14, secret scan on every push |
 | 🔁 **Built in public** | Updates twice a day by [Keshav](https://keshavstack.vercel.app) — bug hunts first, then features |
 
 <p align="center">
@@ -91,6 +91,27 @@ people rely on every day: real users, real downloads, real contributors.
 There are no shortcuts in this repo — no fake stars, downloads, accounts,
 or engagement, ever. The growth plan is written down in
 [docs/GROWTH.md](docs/GROWTH.md), including what *not* to do.
+
+## What's new in v0.7.0
+
+Trust + the fix loop — the two things that make an agent safe to let
+loose on a real repo:
+
+- **`freeagent6 undo` / `redo`** — every agent write/edit/transaction
+  is checkpointed (`.freeagent6/checkpoints/`). Undo restores the exact
+  before-state and refuses to clobber newer work; `--list`, `--steps`,
+  `--force`, `--json`, plus `/undo` and `/redo` inside `chat`.
+- **`freeagent6 fix`** — runs your tests, feeds failures to the agent,
+  re-runs, loops (default 3 rounds). Passing tests = no model call.
+  `--command`, `--max-rounds`, `--focus`, `--dry-run`, `--json`. Every
+  edit is checkpointed, so a bad fix is one `undo` away from gone.
+- **`freeagent6 search`** + agent `search_code` tool — offline codebase
+  search (glob/regex/case options), secret files never read, results
+  capped so small models are not flooded.
+- **Pipe anything in** — `git diff | freeagent6 ask --stdin "review this"`.
+- **Context budget controls** — `--context-max-chars`,
+  `--context-exclude`, visible token estimate, and secret-bearing
+  context files are now refused outright.
 
 ## What's new in v0.6.0
 
@@ -187,8 +208,11 @@ honest, dated release. Small-model context + honest routing:
 - Atomic multi-file edit transactions with rollback, and
   `freeagent6 commit-msg` for diff-based commit messages (offline
   fallback included).
-- Confirm-gated tools: file read/write/edit, shell, and git, sandboxed to
-  your project root. Path escapes are refused.
+- Confirm-gated tools: file read/write/edit, shell, git, and codebase
+  search, sandboxed to your project root. Path escapes are refused.
+- **Undo/redo checkpoints** for every agent edit, and a bounded
+  **test-fix loop** (`freeagent6 fix`) that re-runs your tests after
+  each attempt.
 - **Diff preview before writes**, plus `--dry-run` to see exactly what would
   change without touching a file.
 - `.gitignore`-aware project context and `git diff` awareness.

@@ -7,6 +7,42 @@ breaking CLI/config changes bump the minor version and are called out here).
 
 ## [Unreleased]
 
+## [0.7.0] — 2026-12-31
+
+Trust + fix loop: make the agent safe to let loose, then let it close
+the loop on failing tests. Still stdlib-only, still $0 by default.
+271 tests.
+
+### Added
+
+- **Edit checkpoints with `freeagent6 undo` / `redo`**: every confirmed
+  write/edit/`apply_edits` transaction records before/after contents
+  under `.freeagent6/checkpoints/` (last 50 kept). Undo/redo validate
+  that files still match the expected state and refuse to clobber newer
+  work unless `--force`; `--list`, `--steps N`, `--yes`, `--json`, and
+  `/undo` + `/redo` in `chat`. Dry-run records nothing.
+- **`freeagent6 fix`**: bounded test-fix loop — detect/run tests, feed
+  the failure tail to the agent, re-run, repeat (`--max-rounds`,
+  default 3). Passing tests make no model call. `--command`,
+  `--timeout`, `--focus`, `--yes`, `--dry-run`, `--session`,
+  `--context/--map`, `--json`. Stale `__pycache__` is cleared before
+  re-runs so same-size edits cannot be masked by old bytecode.
+- **`freeagent6 search PATTERN [path]`** and agent tool `search_code`:
+  offline codebase search with `--glob`, `--regex`, `-i`,
+  `--max-results`, `--json`; secret-bearing files are never read and
+  results are capped.
+- **`ask --stdin`**: pipe a diff/log/file into a task
+  (`git diff | freeagent6 ask --stdin "review this"`); task text is
+  optional when piping.
+- **Context budget controls**: `--context-max-chars` and
+  `--context-exclude` on `ask`/`chat`/`fix`, with a visible token
+  estimate and truncation note.
+
+### Hardened
+
+- `--context` now refuses secret-bearing files (`.env*`, key material)
+  instead of attaching them to a prompt.
+
 ## [0.6.0] — 2026-12-30
 
 Catch-up release after a 2–3 day pause (last release 2026-12-27):
