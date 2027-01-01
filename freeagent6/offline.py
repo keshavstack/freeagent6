@@ -9,6 +9,7 @@ time. Stdlib only.
 from __future__ import annotations
 
 import fnmatch
+import math
 import os
 import re
 import subprocess
@@ -256,6 +257,16 @@ def git_commits(root: str | Path = ".",
     """
     if limit is not None and limit < 1:
         raise ValueError("--limit must be >= 1")
+    if since is not None and (
+            not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._/~^:@{}+-]*", since)
+            or ".." in since or since.endswith(("/", "."))):
+        # `since` becomes a git-log argument: "--output=/tmp/x" used
+        # to be parsed by git as an option and write a file. Only a
+        # plain ref (tag/branch/sha, optionally with ~ ^ @{} suffixes)
+        # is accepted.
+        raise ValueError(
+            f"invalid --since ref {since!r}: use a tag, branch, or "
+            "commit sha (no leading '-', spaces, or '..')")
     rev = f"{since}..HEAD" if since else "HEAD"
     args = ["git", "log", "--no-merges", "--date=short",
             "--pretty=format:%H%x1f%s%x1f%ad"]
@@ -314,7 +325,7 @@ def generate_changelog(root: str | Path = ".",
 LARGE_FILE_BYTES = 5_000_000
 
 
-def _large_files(root: Path, threshold: int) -> list[dict[str, Any]]:
+def _large_files(root: Path, threshold: float) -> list[dict[str, Any]]:
     found: list[dict[str, Any]] = []
     if root.is_file():
         candidates = [(root, str(root))]
@@ -341,16 +352,20 @@ def _large_files(root: Path, threshold: int) -> list[dict[str, Any]]:
 
 
 def run_checks(root: str | Path = ".", strict: bool = False,
-               large_file_bytes: int = LARGE_FILE_BYTES) -> dict[str, Any]:
+               large_file_bytes: float = LARGE_FILE_BYTES) -> dict[str, Any]:
     """Pre-commit gate: secrets, FIXME markers, oversized files.
 
     Returns ``{"ok": bool, "checks": [...]}`` where each check has a
     name, a pass/warn/fail status, a one-line detail a human can act
     on, and the raw items. Raises ValueError for a missing path or a
-    non-positive size threshold.
+    non-positive/non-finite size threshold. The threshold is a float
+    so a tiny ``--max-file-mb`` (1e-9) means a tiny threshold instead
+    of truncating to 0 bytes.
     """
-    if large_file_bytes < 1:
-        raise ValueError("--max-file-mb must be > 0")
+    if isinstance(large_file_bytes, bool) \
+            or not math.isfinite(large_file_bytes) \
+            or large_file_bytes <= 0:
+        raise ValueError("--max-file-mb must be a finite number > 0")
     root = Path(root)
     if not root.exists():
         raise ValueError(f"no such path: {root}")

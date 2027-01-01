@@ -174,7 +174,7 @@ class ConfigPortabilityTests(ChdirTestCase):
             check_portable_config({"providers": ["ollama"],
                                    "provider_overrides": {"ollama": {
                                        "base_url":
-                                       "https://user:pass@example.com"}}})
+                                       "https://user:pass@example.com"}}})  # freeagent6:allow-secret (fake fixture)
 
     def test_import_overwrite_and_same_file_guards(self) -> None:
         source = self.root / "source.json"
@@ -191,9 +191,11 @@ class ConfigPortabilityTests(ChdirTestCase):
         self.assertIn("same file", err)
 
     def test_key_env_name_is_not_a_secret(self) -> None:
+        # "free" is explicit since v0.5.4: a custom provider must say
+        # whether it costs $0 instead of defaulting to free.
         data = {"providers": ["custom"], "provider_overrides": {"custom": {
             "kind": "openai", "base_url": "https://example.com/v1",
-            "model": "m", "key_env": "CUSTOM_API_KEY"}}}
+            "model": "m", "key_env": "CUSTOM_API_KEY", "free": True}}}
         self.assertEqual(find_secret_values(data), [])
         self.assertEqual(check_portable_config(data), data)
 

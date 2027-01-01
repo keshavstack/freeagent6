@@ -1,0 +1,42 @@
+# Path-based PR labels, applied by .github/workflows/labeler.yml.
+# Create these labels in the repository (Issues -> Labels) if they do not
+# exist yet; the labeler action does not create labels for you.
+documentation:
+  - changed-files:
+      - any-glob-to-any-file:
+          - "docs/**"
+          - "*.md"
+          - "mkdocs.yml"
+ci:
+  - changed-files:
+      - any-glob-to-any-file:
+          - ".github/**"
+providers:
+  - changed-files:
+      - any-glob-to-any-file:
+          - "freeagent6/providers.py"
+          - "freeagent6/router.py"
+          - "freeagent6/config.py"
+security:
+  - changed-files:
+      - any-glob-to-any-file:
+          - "freeagent6/secrets.py"
+          - "freeagent6/tools.py"
+          - "SECURITY.md"
+agent:
+  - changed-files:
+      - any-glob-to-any-file:
+          - "freeagent6/agent.py"
+          - "freeagent6/context.py"
+cli:
+  - changed-files:
+      - any-glob-to-any-file:
+          - "freeagent6/cli.py"
+tests:
+  - changed-files:
+      - any-glob-to-any-file:
+          - "tests/**"
+dependencies:
+  - changed-files:
+      - any-glob-to-any-file:
+          - "pyproject.toml"

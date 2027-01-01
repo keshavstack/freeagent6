@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="assets/hero-v5.svg" alt="FreeAgent6 — Claude-class AI coding for $0, local models and free tiers, 271 tests, MIT" width="100%">
+  <img src="assets/hero-v5.svg" alt="FreeAgent6 — Claude-class AI coding for $0, local models and free tiers, 340 tests, MIT" width="100%">
 </p>
 
 <p align="center">
@@ -59,7 +59,7 @@
 | 🧭 **Free-first router** | Ollama → Gemini → Groq → OpenRouter `:free`, automatic fallback on rate limits |
 | 🔐 **Safe by default** | Secret scanner, pre-commit `check` gate, diff preview, confirm-gated sandboxed tools |
 | 🪶 **Zero dependencies** | Pure Python 3.10+ stdlib — nothing to install, nothing to break |
-| 🧪 **271 tests** | Offline commands, CI on Python 3.10–3.14, secret scan on every push |
+| 🧪 **340 tests** | Offline commands, CI on Python 3.10–3.14, secret scan on every push |
 | 🔁 **Built in public** | Updates twice a day by [Keshav](https://keshavstack.vercel.app) — bug hunts first, then features |
 
 <p align="center">
@@ -91,6 +91,16 @@ people rely on every day: real users, real downloads, real contributors.
 There are no shortcuts in this repo — no fake stars, downloads, accounts,
 or engagement, ever. The growth plan is written down in
 [docs/GROWTH.md](docs/GROWTH.md), including what *not* to do.
+
+## What's new in v0.7.1
+
+Merge release: the v0.7.0 features below plus the v0.5.3/v0.5.4
+hardening that had not shipped with them — sandbox escapes closed,
+paid overspend recorded before it is reported, config files that
+cannot quietly repoint a provider or its key, `--context` containment,
+stricter secret scanning, and quota-reset reporting with
+remaining-today counts. Both `sessions rename OLD NEW` and
+`sessions rename OLD --as NEW` work. 340 tests.
 
 ## What's new in v0.7.0
 
@@ -136,6 +146,25 @@ honest, dated release. Small-model context + honest routing:
   per leaked key, per-line `freeagent6:allow-secret` for fixtures.
 - **`sessions rename`** — rename preserving messages/timestamps,
   refusing overwrites and corrupt files.
+## What's new in v0.5.3
+
+- **Daily quota reset, stated plainly** — `usage` and `doctor` now say
+  when the daily free-quota counter resets, in your local time *and*
+  UTC, with how long is left. Caps are counted by local calendar date,
+  so the counter resets at local midnight; many providers reset their
+  own free tier at UTC midnight, which is why both clocks are shown.
+  `--json` gains a `quota` object (`resets_at_local`, `resets_at_utc`,
+  `seconds_until_reset`, per-provider `remaining_today`/`cap_reached`),
+  and each provider line shows how many free requests are left today.
+- **More sandbox escapes closed** — recursive commands that follow
+  symlinks (`grep -R`, `rg -L`, `find -L`, `ls -RL`) and shell globs
+  (`cat */secret.txt`) could read outside the project root without
+  confirmation. They now ask first; `find -name "*.txt"` still runs.
+- **Corrupt state can't defeat the budget guard** — a negative or
+  non-finite `cost_usd` in a hand-edited usage log used to offset real
+  spend (or crash `usage`/`doctor`); corrupt values now count as 0,
+  malformed provider replies fall back instead of tracebacks, and
+  `changelog --since` can no longer be parsed as a git option.
 
 ## What's new in v0.5.2
 
@@ -600,7 +629,7 @@ Brand assets live in [`assets/`](assets/): [`logo.svg`](assets/logo.svg),
 
 Direction, not promises — dates move, and honest scope beats hype:
 
-- **Now (v0.6.0):** everything from v0.2.0 (sessions, diff preview +
+- **Now (v0.7.1):** everything from v0.2.0 (sessions, diff preview +
   `--dry-run`, profiles, completions, `--json`, fix hints, `doctor --live`)
   plus `init`/`AGENTS.md` project instructions, `commit-msg`, streaming,
   usage CSV export, `doctor --fix`, strict config validation, atomic
@@ -609,8 +638,10 @@ Direction, not promises — dates move, and honest scope beats hype:
   stats/config-portability/budget-alerts/todo/changelog (v0.5.0), and
   scriptable `doctor` exit codes + corrupt-session reporting (v0.5.1), and
   shell-sandbox hardening + Ollama model guidance in `doctor` (v0.5.2),
-  and repo `map` + prompt templates + per-provider usage stats +
-  secret-scanner hardening + session rename (v0.6.0).
+  repo `map` + prompt templates + per-provider usage stats +
+  undo/redo checkpoints + `fix` loop + codebase `search` +
+  daily-quota reset reporting and the v0.5.3/v0.5.4
+  sandbox/budget/config/secret hardening (v0.7.1 merge).
 - **Next:** more verified free-tier presets as they appear (and removal of
   dead ones), better small-model prompting for local Ollama models, richer
   session management, and packaging polish (PyPI releases, signed tags).

@@ -7,6 +7,7 @@ import argparse
 import json
 import math
 import sys
+import tempfile
 from pathlib import Path
 from typing import Any
 
@@ -17,6 +18,7 @@ from .completions import SHELLS, generate
 from .config import (
     FREE_MODELS,
     Config,
+    Provider,
     check_portable_config,
     diff_configs,
     exportable_config,
@@ -55,6 +57,7 @@ from .router import (
     UsageLog,
     budget_alert,
     quota_reset_info,
+    quota_status,
 )
 from .search import render_search_text, search_code
 from .secrets import scan_tree
@@ -70,14 +73,47 @@ from .tools import Tools
 
 
 def _load(args: argparse.Namespace) -> Config:
-    """Effective config; per-command --config/--profile beat the global ones."""
+    """Effective config; per-command --config/--profile beat the global ones.
+
+    An explicitly passed --config must exist and be a file: silently
+    falling back to defaults when the user named a config (typo'd
+    path, a directory) would run with different providers/budget than
+    they asked for. The default search (no --config) is unchanged.
+    """
     path = getattr(args, "config_file", None) or getattr(args, "config", None)
+    if path:
+        named = Path(path)
+        if named.is_dir():
+            raise ValueError(
+                f"--config path is a directory, not a file: {path}")
+        if not named.is_file():
+            raise ValueError(f"no such config file: {path} "
+                             "(passed via --config)")
     profile = getattr(args, "profile_name", None) or getattr(args, "profile", None)
     return Config.load(path, profile=profile)
 
 
 def _emit_json(payload: dict[str, Any]) -> None:
     print(json.dumps(payload, indent=2))
+
+
+def _quota_line(quota: dict[str, Any]) -> str:
+    """One human line: when the daily free-quota counter resets.
+
+    Both clocks, because they answer different questions: local
+    midnight is when FreeAgent6's own daily-cap counter resets;
+    the UTC time is what to compare against providers that reset
+    their free tiers at UTC midnight.
+    """
+    local = str(quota["resets_at_local"]).replace("T", " ")[:16]
+    utc = str(quota["resets_at_utc"]).replace("T", " ")[:16]
+    seconds = int(quota["seconds_until_reset"])
+    hours, minutes = divmod(seconds // 60, 60)
+    wait = f"{hours}h {minutes:02d}m" if hours else f"{minutes}m"
+    return (f"Daily free-quota counter resets {local} "
+            f"{quota['timezone']} ({utc} UTC), in {wait}. "
+            "Caps are counted by local date; a provider's own reset "
+            "may differ.")
 
 
 def _make_agent(args: argparse.Namespace, cfg: Config) -> tuple[Agent, SessionStore | None]:
@@ -227,13 +263,18 @@ def cmd_chat(args: argparse.Namespace) -> int:
 def cmd_doctor(args: argparse.Namespace) -> int:
     cfg = _load(args)
     usage = UsageLog(cfg.usage_log)
+    quota = quota_status(usage, [p.name for p in cfg.providers])
     providers: list[dict[str, Any]] = []
     for p in cfg.providers:
         info = health(p, live=args.live)
         cap = DAILY_CAPS.get(p.name)
         info.update({"note": p.note, "signup": p.signup,
                      "requests_today": usage.today_requests(p.name),
-                     "daily_cap": cap})
+                     "daily_cap": cap,
+                     "remaining_today":
+                         quota["providers"][p.name]["remaining_today"],
+                     "cap_reached":
+                         quota["providers"][p.name]["cap_reached"]})
         providers.append(info)
     ready_free = sum(1 for i in providers if i["ready"] and i["free"])
     alert = budget_alert(usage.month_spend(), cfg.monthly_budget_usd,
@@ -259,8 +300,9 @@ def cmd_doctor(args: argparse.Namespace) -> int:
                "alert": alert,
                "month_spend_usd": round(usage.month_spend(), 6),
                "ready_free_routes": ready_free, "providers": providers,
-               "ollama_guidance": guidance,
-               "quota_reset": quota_reset_info()}
+               "quota": quota,
+               "quota_reset": quota_reset_info(),
+               "ollama_guidance": guidance}
     if args.json:
         _emit_json(payload)
         # Scripts/CI can gate on this: 0 = a $0 route is ready,
@@ -270,6 +312,7 @@ def cmd_doctor(args: argparse.Namespace) -> int:
           + (f" (profile: {cfg.profile})" if cfg.profile else ""))
     print(f"Monthly budget guard: ${cfg.monthly_budget_usd:.2f} "
           f"(spent this month: ${usage.month_spend():.4f})")
+    print(_quota_line(quota))
     if alert:
         print(f"WARNING: {alert['message']}", file=sys.stderr)
     for info in providers:
@@ -277,7 +320,9 @@ def cmd_doctor(args: argparse.Namespace) -> int:
         detail = str(info["detail"])
         if info["status"] == "configured":
             detail = (f"key set, {info['requests_today']} requests today"
-                      + (f" / ~{cap} free cap" if cap else ""))
+                      + (f" / ~{cap} free cap "
+                         f"({info['remaining_today']} left)"
+                         if cap else ""))
         elif info["status"] == "unreachable" and info["kind"] == "ollama":
             detail = "not running (start: ollama serve)"
         latency = info.get("latency_ms")
@@ -385,11 +430,12 @@ def cmd_usage(args: argparse.Namespace) -> int:
         if alert:  # keep CSV on stdout pure; warn on stderr
             print(f"WARNING: {alert['message']}", file=sys.stderr)
         return 0
+    quota = quota_status(usage, [p.name for p in cfg.providers])
     if args.days:
         rows = usage.daily(args.days)
         if args.json:
             _emit_json({"days": rows, "profile": cfg.profile,
-                        "alert": alert})
+                        "alert": alert, "quota": quota})
             return 0
         if alert:
             print(f"WARNING: {alert['message']}", file=sys.stderr)
@@ -399,6 +445,7 @@ def cmd_usage(args: argparse.Namespace) -> int:
             print(f"  {row['date']}  {row['requests']:>4} req  "
                   f"{row['total_tokens']:>8} tok  "
                   f"${row['cost_usd']:.4f}  {bar}")
+        print(_quota_line(quota))
         return 0
     summary = usage.summary(month=args.month)
     by_provider = summary["by_provider"]
@@ -409,11 +456,27 @@ def cmd_usage(args: argparse.Namespace) -> int:
             "failures": 0, "success_rate": None, "avg_latency_ms": None,
             "input_tokens": 0, "output_tokens": 0, "total_tokens": 0,
             "cost_usd": 0.0})
+    for name, bucket in by_provider.items():
+        # Daily-cap state rides along per provider, so scripts do not
+        # have to join two objects to answer "how much free quota is
+        # left on this route today?".
+        state = quota["providers"].get(name)
+        if state is None:
+            cap = DAILY_CAPS.get(name)
+            used = usage.today_requests(name)
+            state = {"requests_today": used, "daily_cap": cap,
+                     "remaining_today": (max(0, cap - used)
+                                         if cap is not None else None),
+                     "cap_reached": cap is not None and used >= cap}
+        bucket.update({"daily_cap": state["daily_cap"],
+                       "remaining_today": state["remaining_today"],
+                       "cap_reached": state["cap_reached"]})
     forecast = usage.forecast(month=args.month) if args.forecast else None
     payload = {**summary, "monthly_budget_usd": cfg.monthly_budget_usd,
                "budget_alert_usd": cfg.budget_alert_usd,
                "alert": alert, "profile": cfg.profile,
-               "forecast": forecast, "quota_reset": quota_reset_info()}
+               "forecast": forecast, "quota": quota,
+               "quota_reset": quota_reset_info()}
     if args.json:
         _emit_json(payload)
         return 0
@@ -423,6 +486,12 @@ def cmd_usage(args: argparse.Namespace) -> int:
           f"est. cost ${summary['estimated_cost_usd']:.4f} "
           f"/ budget ${cfg.monthly_budget_usd:.2f}")
     for name, s in sorted(by_provider.items()):
+        cap_note = ""
+        if s.get("daily_cap") is not None:
+            cap_note = (f" (~{s['daily_cap']}/day free cap, "
+                        f"{s['remaining_today']} left today"
+                        + (", cap reached" if s["cap_reached"] else "")
+                        + ")")
         extra = ""
         if s.get("attempts"):
             rate = (f"{100 * s['success_rate']:.0f}% success"
@@ -430,12 +499,11 @@ def cmd_usage(args: argparse.Namespace) -> int:
             latency = (f", avg {s['avg_latency_ms']:.0f} ms"
                        if s.get("avg_latency_ms") is not None else "")
             extra = f" [{s['attempts']} attempt(s), {rate}{latency}]"
-        print(f"  {name}: {s['requests_today']} requests today, "
+        print(f"  {name}: {s['requests_today']} requests today"
+              f"{cap_note}, "
               f"{s['requests']} this month, {s['total_tokens']} tokens, "
               f"est. cost ${s['cost_usd']:.4f}{extra}")
-    reset: dict[str, Any] = payload["quota_reset"]
-    print(f"Daily quota counter resets {reset['local_reset_at']} "
-          f"({reset['timezone']}); providers reset in their own timezone.")
+    print(_quota_line(quota))
     if forecast:
         print(f"Forecast: ${forecast['spend_so_far_usd']:.4f} over "
               f"{forecast['days_elapsed']}/{forecast['days_in_month']} "
@@ -538,7 +606,8 @@ def cmd_config(args: argparse.Namespace) -> int:
     if args.import_path:
         # Handled before _load so importing can replace a broken config.
         try:
-            data = json.loads(Path(args.import_path).read_text())
+            data = json.loads(
+                Path(args.import_path).read_text(encoding="utf-8-sig"))
         except (OSError, json.JSONDecodeError) as e:
             print(f"error: cannot read config import: {e}", file=sys.stderr)
             return 1
@@ -618,6 +687,51 @@ def cmd_config(args: argparse.Namespace) -> int:
 
 def cmd_sessions(args: argparse.Namespace) -> int:
     store = SessionStore()
+    if getattr(args, "new_id", None) and args.action != "rename":
+        message = (f"sessions {args.action} takes no second argument "
+                   f"({args.new_id!r}); only rename takes OLD and NEW")
+        if args.json:
+            _emit_json({"ok": False, "error": message})
+        else:
+            print(f"error: {message}", file=sys.stderr)
+        return 2
+    if args.action == "rename":
+        # Both spellings work: `rename OLD NEW` and `rename OLD --as NEW`.
+        new_id = args.new_id or args.as_id
+        if args.new_id and args.as_id and args.new_id != args.as_id:
+            message = ("sessions rename got two different new ids "
+                       f"({args.new_id!r} and --as {args.as_id!r})")
+            if args.json:
+                _emit_json({"ok": False, "error": message})
+            else:
+                print(f"error: {message}", file=sys.stderr)
+            return 2
+        if not args.session_id or not new_id:
+            message = ("sessions rename needs OLD and NEW session ids "
+                       "(rename OLD NEW, or rename OLD --as NEW)")
+            if args.json:
+                _emit_json({"ok": False, "error": message})
+            else:
+                print(f"error: {message}", file=sys.stderr)
+            return 2
+        # Missing/corrupt source, existing target, same id, and invalid
+        # ids raise ValueError/FileNotFoundError, which main() renders
+        # as {"ok": false, "error": ...} under --json like other
+        # commands.
+        renamed = rename_session(store, args.session_id, new_id)
+        if args.json:
+            # Each spelling keeps its original JSON shape.
+            if args.as_id and not args.new_id:
+                _emit_json({"ok": True,
+                            "renamed_from": args.session_id,
+                            "session": renamed.summary()})
+            else:
+                _emit_json({"ok": True, "from": args.session_id,
+                            "to": new_id})
+        else:
+            print(f"Renamed session {args.session_id} to {new_id} "
+                  f"({len(renamed.messages)} messages preserved).")
+        return 0
     if args.action == "show":
         if not args.session_id:
             print("error: sessions show needs a session id", file=sys.stderr)
@@ -679,19 +793,6 @@ def cmd_sessions(args: argparse.Namespace) -> int:
         print(f"Imported session {session.id} "
               f"({len(session.messages)} messages). Resume with: "
               f"freeagent6 chat --session {session.id}")
-        return 0
-    if args.action == "rename":
-        if not args.session_id or not args.as_id:
-            print("error: sessions rename needs OLD id and --as NEW id",
-                  file=sys.stderr)
-            return 2
-        renamed = rename_session(store, args.session_id, args.as_id)
-        if args.json:
-            _emit_json({"ok": True, "renamed_from": args.session_id,
-                        "session": renamed.summary()})
-        else:
-            print(f"Renamed session {args.session_id} -> {renamed.id} "
-                  f"({len(renamed.messages)} messages preserved).")
         return 0
     if args.action == "prune":
         removed = prune_sessions(store, keep=args.keep)
@@ -1083,10 +1184,15 @@ def cmd_changelog(args: argparse.Namespace) -> int:
 
 def cmd_check(args: argparse.Namespace) -> int:
     """Pre-commit gate; exit 1 only on fail, warnings stay advisory."""
-    if not math.isfinite(args.max_file_mb) or args.max_file_mb <= 0:
-        raise ValueError("--max-file-mb must be a finite number > 0")
+    if not math.isfinite(args.max_file_mb) \
+            or not 0 < args.max_file_mb <= 1_000_000:
+        # The upper bound stops 1e308 from overflowing the byte
+        # conversion; the byte threshold stays a float so a tiny
+        # value (1e-9 MB) is a tiny threshold, not truncated to 0.
+        raise ValueError("--max-file-mb must be a finite number > 0 "
+                         "and <= 1000000")
     result = run_checks(args.path, strict=args.strict,
-                        large_file_bytes=int(args.max_file_mb * 1_000_000))
+                        large_file_bytes=args.max_file_mb * 1_000_000)
     if args.json:
         _emit_json(result)
         return 0 if result["ok"] else 1
@@ -1238,19 +1344,44 @@ def cmd_templates(args: argparse.Namespace) -> int:
 
 
 def cmd_demo(args: argparse.Namespace) -> int:
-    """Offline demo with a mock provider — no key, no network."""
+    """Offline demo with a mock provider — no key, no network.
+
+    Self-contained on purpose: it builds its own mock config (a broken
+    user config must not break the demo), records mock calls only to
+    a throwaway usage log (never the real one), and refuses to
+    overwrite an existing hello.py that is not already the demo file.
+    """
+    content = "print('hello from FreeAgent6')\n"
+    hello = Path("hello.py")
+    if hello.exists():
+        try:
+            existing = hello.read_text(errors="replace") \
+                if hello.is_file() else None
+        except OSError:
+            existing = None
+        if existing != content:
+            print("error: hello.py already exists and is not the demo "
+                  "file; refusing to overwrite it. Move it aside or "
+                  "run `freeagent6 demo` in an empty directory.",
+                  file=sys.stderr)
+            return 1
     script = [
         'I will create hello.py for you.\n```tool\n'
         '{"tool": "write_file", "args": {"path": "hello.py", '
         '"content": "print(\'hello from FreeAgent6\')\\n"}}\n```',
         "Done — created hello.py. Run it with: python3 hello.py",
     ]
-    cfg = Config.load(None)
-    router = Router(cfg, client_factory=lambda p: MockProvider(script))
-    agent = Agent(router, Tools(".", confirm=lambda prompt: True),
-                  include_context=False)
-    print(agent.run("create hello.py that prints a greeting",
-                    on_event=lambda e: print(f"[{e}]")))
+    cfg = Config(providers=[Provider(
+        name="mock", kind="openai", base_url="http://localhost",
+        model="mock-1", free=True)])
+    with tempfile.TemporaryDirectory() as tmp:
+        router = Router(cfg,
+                        client_factory=lambda p: MockProvider(script),
+                        usage=UsageLog(Path(tmp) / "usage.jsonl"))
+        agent = Agent(router, Tools(".", confirm=lambda prompt: True),
+                      include_context=False)
+        print(agent.run("create hello.py that prints a greeting",
+                        on_event=lambda e: print(f"[{e}]")))
     return 0
 
 
@@ -1363,7 +1494,8 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--month", default=None, metavar="YYYY-MM",
                    help="limit to one month (YYYY-MM)")
     p.add_argument("--days", type=int, default=0, metavar="N",
-                   help="show per-day dashboard for the last N days")
+                   help="show per-day dashboard for the last N days "
+                        "(1-366)")
     p.add_argument("--alert-usd", type=float, default=None, metavar="X",
                    help="warn when month spend reaches $X "
                         "(0 = warn on any paid spend)")
@@ -1416,7 +1548,10 @@ def build_parser() -> argparse.ArgumentParser:
                             "prune", "rename"),
                    default="list")
     p.add_argument("session_id", nargs="?", default=None,
-                   help="session id (or export file path for import)")
+                   help="session id (or export file path for import; "
+                        "OLD id for rename)")
+    p.add_argument("new_id", nargs="?", default=None,
+                   help="rename: NEW session id")
     p.add_argument("--yes", action="store_true",
                    help="skip delete confirmation")
     p.add_argument("--output", default=None,
@@ -1476,7 +1611,8 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--command", default=None,
                    help='override detected command, e.g. "pytest -q"')
     p.add_argument("--timeout", type=int, default=600,
-                   help="seconds before giving up (default 600)")
+                   help="seconds before giving up (default 600, "
+                        "max 86400)")
     p.add_argument("--json", action="store_true", help="machine-readable output")
     p.set_defaults(fn=cmd_test)
 

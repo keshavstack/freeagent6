@@ -1,0 +1,29 @@
+# Local hooks only: no third-party hook repos are downloaded. Install the dev
+# tools first (`pip install -e ".[dev]"`), then `pre-commit install`.
+repos:
+  - repo: local
+    hooks:
+      - id: ruff
+        name: ruff (lint, line length 100)
+        entry: python3 -m ruff check freeagent6 tests
+        language: system
+        pass_filenames: false
+        types: [python]
+      - id: mypy
+        name: mypy (type check)
+        entry: python3 -m mypy
+        language: system
+        pass_filenames: false
+        types: [python]
+      - id: unit-tests
+        name: unit tests
+        entry: python3 -m unittest discover -s tests
+        language: system
+        pass_filenames: false
+        types: [python]
+      - id: scan-secrets
+        name: freeagent6 secret scan
+        entry: python3 -m freeagent6 scan-secrets .
+        language: system
+        pass_filenames: false
+        always_run: true

@@ -14,6 +14,7 @@ import urllib.request
 from collections.abc import Callable, Iterable
 from dataclasses import dataclass
 from typing import Any, Protocol
+from urllib.parse import urlparse
 
 from .config import Provider
 
@@ -106,10 +107,45 @@ def estimate_cost(input_tokens: int, output_tokens: int,
     """Estimated USD for a call at a blended price per million tokens.
 
     Free routes have ``price_per_mtok == 0`` and always estimate to $0.
+    Non-finite or negative inputs estimate to $0 rather than poisoning
+    the budget guard with NaN/infinity arithmetic.
     """
-    if price_per_mtok <= 0:
+    if not math.isfinite(price_per_mtok) or price_per_mtok <= 0:
         return 0.0
-    return (max(0, input_tokens) + max(0, output_tokens)) / 1_000_000 * price_per_mtok
+    tokens = _token_count(input_tokens, 0) + _token_count(output_tokens, 0)
+    return tokens / 1_000_000 * price_per_mtok
+
+
+def _token_count(value: Any, fallback: int) -> int:
+    """A provider-reported token count, sanitized.
+
+    Providers (and proxies in front of them) occasionally report
+    usage as strings, nulls, or negative numbers. Passing those
+    through used to crash cost estimation or corrupt the usage log,
+    so anything that is not a finite, non-negative number falls back
+    to the local estimate.
+    """
+    if isinstance(value, bool) or not isinstance(value, (int, float)):
+        return fallback
+    if not math.isfinite(value) or value < 0 or value > 10**15:
+        return fallback
+    return int(value)
+
+
+def _usage_dict(body: dict[str, Any]) -> dict[str, Any]:
+    usage = body.get("usage")
+    return usage if isinstance(usage, dict) else {}
+
+
+def _content_text(content: Any) -> str:
+    """Message content as text: plain string, or text parts of a list."""
+    if isinstance(content, str):
+        return content
+    if isinstance(content, list):
+        return "".join(part["text"] for part in content
+                       if isinstance(part, dict)
+                       and isinstance(part.get("text"), str))
+    return ""
 
 
 @dataclass
@@ -128,19 +164,98 @@ class Reply:
         return estimate_cost(self.input_tokens, self.output_tokens, price_per_mtok)
 
 
+class _SafeRedirectHandler(urllib.request.HTTPRedirectHandler):
+    """Redirects that never forward credentials to a different host.
+
+    urllib's default handler copies every header (Authorization,
+    x-api-key, ...) onto the redirected request, so a provider or
+    proxy answering 302 to another host would receive the API key.
+    Same-host redirects (http->https upgrades, path moves) keep
+    working with headers intact.
+    """
+
+    def redirect_request(self, req: Any, fp: Any, code: int, msg: str,
+                         headers: Any, newurl: str) -> Any:
+        new_req = super().redirect_request(req, fp, code, msg, headers,
+                                           newurl)
+        if new_req is None:
+            return None
+        old_host = (urlparse(req.full_url).hostname or "").lower()
+        new_host = (urlparse(newurl).hostname or "").lower()
+        if old_host != new_host:
+            for store in (new_req.headers, new_req.unredirected_hdrs):
+                for key in [k for k in store
+                            if k.lower() in ("authorization", "x-api-key")]:
+                    del store[key]
+        return new_req
+
+
+def _open_url(req: Any, timeout: float) -> Any:
+    """urlopen with the credential-safe redirect handler."""
+    opener = urllib.request.build_opener(_SafeRedirectHandler)
+    return opener.open(req, timeout=timeout)
+
+
 def _post(url: str, payload: dict[str, Any], headers: dict[str, str],
           timeout: float = 120.0) -> Any:
     req = urllib.request.Request(
         url, data=json.dumps(payload).encode(),
         headers={"Content-Type": "application/json", **headers}, method="POST")
     try:
-        return urllib.request.urlopen(req, timeout=timeout)
+        return _open_url(req, timeout=timeout)
     except urllib.error.HTTPError as e:
-        raise ProviderError(
-            f"HTTP {e.code}: {e.read().decode(errors='replace')[:300]}",
-            status=e.code) from e
+        try:
+            detail = e.read().decode(errors="replace")[:300]
+        except OSError:
+            detail = ""
+        raise ProviderError(f"HTTP {e.code}: {detail}",
+                            status=e.code) from e
     except urllib.error.URLError as e:
         raise ProviderError(f"connection failed: {e.reason}", status=None) from e
+    except OSError as e:
+        # Timeouts and connection resets surface as bare OSError /
+        # TimeoutError, not URLError. They are provider failures the
+        # router should fall back from, not tracebacks.
+        raise ProviderError(f"connection failed: {e}", status=None) from e
+
+
+def _read_json(resp: Any, provider_name: str) -> dict[str, Any]:
+    """Response body as a JSON object, or a clean ProviderError."""
+    try:
+        body = json.loads(resp.read())
+    except (json.JSONDecodeError, UnicodeDecodeError) as e:
+        raise ProviderError(
+            f"malformed response from {provider_name}: {e}",
+            status=None, provider=provider_name) from e
+    except OSError as e:
+        raise ProviderError(
+            f"connection failed reading {provider_name} response: {e}",
+            status=None, provider=provider_name) from e
+    if not isinstance(body, dict):
+        raise ProviderError(
+            f"malformed response from {provider_name}: "
+            f"expected a JSON object, got {type(body).__name__}",
+            status=None, provider=provider_name)
+    return body
+
+
+def _stream_delta(chunk: Any) -> str:
+    """Text delta from one streamed chunk; '' for any malformed shape.
+
+    A single odd chunk (choice as a string, delta content as a list,
+    null content) must not crash the stream -- it is skipped, like a
+    non-JSON keepalive line.
+    """
+    if not isinstance(chunk, dict):
+        return ""
+    choices = chunk.get("choices")
+    if not isinstance(choices, list) or not choices \
+            or not isinstance(choices[0], dict):
+        return ""
+    delta = choices[0].get("delta")
+    if not isinstance(delta, dict):
+        return ""
+    return _content_text(delta.get("content"))
 
 
 class OpenAICompat:
@@ -157,34 +272,45 @@ class OpenAICompat:
         resp = _post(f"{self.p.base_url}/chat/completions", payload, headers)
         if on_token:
             text = ""
-            for raw in resp:
-                line = raw.decode(errors="replace").strip()
-                if not line.startswith("data:"):
-                    continue
-                data = line[5:].strip()
-                if data == "[DONE]":
-                    break
-                try:
-                    delta = json.loads(data)["choices"][0]["delta"].get("content") or ""
-                except (KeyError, IndexError, json.JSONDecodeError):
-                    continue
-                text += delta
-                on_token(delta)
+            try:
+                for raw in resp:
+                    line = raw.decode(errors="replace").strip() \
+                        if isinstance(raw, bytes) else str(raw).strip()
+                    if not line.startswith("data:"):
+                        continue
+                    data = line[5:].strip()
+                    if data == "[DONE]":
+                        break
+                    try:
+                        chunk = json.loads(data)
+                    except json.JSONDecodeError:
+                        continue
+                    delta = _stream_delta(chunk)
+                    if delta:
+                        text += delta
+                        on_token(delta)
+            except OSError as e:
+                raise ProviderError(
+                    f"connection failed reading {self.p.name} stream: {e}",
+                    status=None, provider=self.p.name) from e
             return Reply(text, self.p.name, self.p.model,
                          estimate_tokens(messages), estimate_tokens(text))
-        try:
-            body = json.loads(resp.read())
-            text = body["choices"][0]["message"]["content"] or ""
-        except (json.JSONDecodeError, KeyError, IndexError, TypeError) as e:
+        body = _read_json(resp, self.p.name)
+        choices = body.get("choices")
+        message = choices[0].get("message") if (
+            isinstance(choices, list) and choices
+            and isinstance(choices[0], dict)) else None
+        if not isinstance(message, dict):
             raise ProviderError(
-                f"malformed response from {self.p.name}: {e}",
-                status=None, provider=self.p.name) from e
-        if not isinstance(text, str):
-            text = str(text)
-        usage = body.get("usage", {}) if isinstance(body, dict) else {}
+                f"malformed response from {self.p.name}: no message "
+                "in first choice", status=None, provider=self.p.name)
+        text = _content_text(message.get("content"))
+        usage = _usage_dict(body)
         return Reply(text, self.p.name, self.p.model,
-                     usage.get("prompt_tokens", estimate_tokens(messages)),
-                     usage.get("completion_tokens", estimate_tokens(text)))
+                     _token_count(usage.get("prompt_tokens"),
+                                  estimate_tokens(messages)),
+                     _token_count(usage.get("completion_tokens"),
+                                  estimate_tokens(text)))
 
 
 class Ollama:
@@ -198,29 +324,38 @@ class Ollama:
         resp = _post(f"{self.p.base_url}/api/chat", payload, {})
         if on_token:
             text = ""
-            for line in resp:
-                try:
-                    chunk = json.loads(line)
-                except json.JSONDecodeError:
-                    continue
-                delta = chunk.get("message", {}).get("content", "")
-                text += delta
-                on_token(delta)
+            try:
+                for line in resp:
+                    try:
+                        chunk = json.loads(line)
+                    except (json.JSONDecodeError, UnicodeDecodeError,
+                            TypeError):
+                        continue
+                    message = chunk.get("message") \
+                        if isinstance(chunk, dict) else None
+                    delta = _content_text(message.get("content")) \
+                        if isinstance(message, dict) else ""
+                    if delta:
+                        text += delta
+                        on_token(delta)
+            except OSError as e:
+                raise ProviderError(
+                    f"connection failed reading ollama stream: {e}",
+                    status=None, provider=self.p.name) from e
             return Reply(text, self.p.name, self.p.model,
                          estimate_tokens(messages), estimate_tokens(text))
-        try:
-            body = json.loads(resp.read())
-        except json.JSONDecodeError as e:
-            raise ProviderError(f"malformed response from ollama: {e}",
-                                status=None, provider=self.p.name) from e
-        text = body.get("message", {}).get("content", "") \
-            if isinstance(body, dict) else ""
+        body = _read_json(resp, self.p.name)
+        message = body.get("message")
+        text = _content_text(message.get("content")) \
+            if isinstance(message, dict) else ""
         return Reply(text, self.p.name, self.p.model,
-                     body.get("prompt_eval_count", estimate_tokens(messages)),
-                     body.get("eval_count", estimate_tokens(text)))
+                     _token_count(body.get("prompt_eval_count"),
+                                  estimate_tokens(messages)),
+                     _token_count(body.get("eval_count"),
+                                  estimate_tokens(text)))
 
     def ping(self, opener: Opener | None = None) -> bool:
-        open_fn = opener or urllib.request.urlopen
+        open_fn = opener or _open_url
         try:
             with open_fn(f"{self.p.base_url}/api/tags", timeout=3) as r:
                 return int(getattr(r, "status", 200)) == 200
@@ -243,17 +378,20 @@ class Anthropic:
         if system:
             payload["system"] = system
         resp = _post(f"{self.p.base_url}/v1/messages", payload, headers)
-        try:
-            body = json.loads(resp.read())
-        except json.JSONDecodeError as e:
-            raise ProviderError(f"malformed response from anthropic: {e}",
-                                status=None, provider=self.p.name) from e
-        text = "".join(b.get("text", "") for b in body.get("content", []))
+        body = _read_json(resp, self.p.name)
+        blocks = body.get("content")
+        text = "".join(block["text"] for block in blocks
+                       if isinstance(block, dict)
+                       and isinstance(block.get("text"), str)) \
+            if isinstance(blocks, list) else ""
         if on_token:
             on_token(text)
-        usage = body.get("usage", {})
+        usage = _usage_dict(body)
         return Reply(text, self.p.name, self.p.model,
-                     usage.get("input_tokens", 0), usage.get("output_tokens", 0))
+                     _token_count(usage.get("input_tokens"),
+                                  estimate_tokens(messages)),
+                     _token_count(usage.get("output_tokens"),
+                                  estimate_tokens(text)))
 
 
 class MockProvider:
@@ -376,7 +514,7 @@ def health(provider: Provider, live: bool = False,
         result["ready"] = True
         return result
     # Ollama ping, or a live check for a configured remote provider.
-    open_fn = opener or urllib.request.urlopen
+    open_fn = opener or _open_url
     headers: dict[str, str] = {}
     if provider.kind == "anthropic" and provider.api_key:
         headers = {"x-api-key": provider.api_key,

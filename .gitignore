@@ -1,0 +1,22 @@
+.env
+.env.*
+!.env.example
+*.key
+*.pem
+credentials*
+*secret*
+.freeagent6/
+__pycache__/
+*.pyc
+.venv/
+dist/
+build/
+*.egg-info/
+.coverage
+htmlcov/
+.mypy_cache/
+.ruff_cache/
+.pytest_cache/
+
+# ...but the scanner module itself is source code, not a secret:
+!freeagent6/secrets.py

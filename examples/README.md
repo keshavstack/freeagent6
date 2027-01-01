@@ -12,6 +12,7 @@ with `PYTHONPATH=.` exactly as shown:
 | `review_offline.py` | Deterministic offline diff-review findings |
 | `repo_stats.py` | Offline repo stats: files/lines by language, largest files, test estimate |
 | `budget_alert.py` | Budget-alert warnings, including paid spend at the $0 default |
+| `quota_status.py` | Daily free-quota remaining per provider, and when the counter resets (local + UTC) |
 | `precommit_check.py` | The `check` gate: secrets fail, FIXME warns (fails with `--strict`) |
 | `doctor_gate.py` | Gating a script/CI job on $0 readiness via `doctor`'s exit code |
 | `repo_map.py` | Compact repo outline: files + symbols, token estimate, secret files never read |
@@ -102,6 +103,24 @@ $5 budget, $4.20 spent: month spend $4.2000 is approaching your $5.00 budget (84
 $5 budget, alert at $1, $1.30 spent: month spend $1.3000 reached your alert threshold $1.00
 ```
 
+
+## Daily quota and reset time — `quota_status.py`
+
+How much free quota is left today on each route, and when the daily
+counter resets — local midnight, with the UTC equivalent for
+providers that reset at UTC midnight:
+
+```console
+$ PYTHONPATH=. python examples/quota_status.py
+ollama: 0 requests today, no known daily cap
+gemini: 0 requests today, no known daily cap
+groq: 0/100 requests today, 100 left
+openrouter: 0/50 requests today, 50 left
+counter resets 2026-12-29T00:00:00+00:00 UTC (2026-12-29T00:00:00Z UTC)
+```
+
+(Your timezone and counts will differ; pass a usage-log path as the
+first argument to read a specific log.)
 
 ## Where to go next
 

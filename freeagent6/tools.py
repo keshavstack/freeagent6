@@ -24,21 +24,43 @@ SAFE_COMMANDS = {"ls", "pwd", "cat", "head", "tail", "wc", "grep", "rg", "find",
 BLOCKED = ("rm -rf /", "mkfs", "dd if=", ":(){", "shutdown", "reboot")
 # Shell metacharacters: a "safe" read-only prefix must never smuggle a second
 # command, substitution, or redirection past the confirmation gate.
-SHELL_META = (";", "&", "|", ">", "<", "$", "`", "\n", "\r", "\\")
+# ``{``/``~+``/``~-`` count too: on shells where /bin/sh is bash they
+# expand to paths the literal argument check never saw. Glob characters
+# are checked per-token in _is_safe_readonly (``cat */secret.txt`` is a
+# literal path inside the root until the shell expands ``*`` through a
+# symlinked directory), with one exception for find pattern arguments.
+SHELL_META = (";", "&", "|", ">", "<", "$", "`", "\n", "\r", "\\",
+              "{", "~+", "~-")
+_GLOB_CHARS = ("*", "?", "[")
+# find flags whose argument is a name pattern, not a path: the shell
+# expanding it (or not, when quoted) cannot make find read outside.
+_FIND_PATTERN_FLAGS = ("-name", "-iname", "-path", "-ipath", "-lname",
+                       "-ilname", "-regex", "-iregex", "-wholename",
+                       "-iwholename")
 
 # Flags that turn a read-only command into execution, deletion, or a write,
 # per base command. Matched exactly, as ``--flag=value``, or (for the short
-# ``-f`` pattern-file flag) attached: ``-fFILE``.
+# ``-f`` pattern-file flag) attached: ``-fFILE``. The symlink-following
+# flags (``grep -R``, ``rg -L``, ``find -L``, ``ls -L``) are here because
+# recursive traversal through a symlinked directory reads outside the
+# project root even though every argument on the command line is inside
+# it; their short forms are also caught inside clusters (``-Rn``, ``-RL``).
 _DANGEROUS_FLAGS: dict[str, tuple[str, ...]] = {
     "find": ("-exec", "-execdir", "-ok", "-okdir", "-delete",
-             "-fprint", "-fprint0", "-fprintf", "-fls"),
-    "grep": ("-f", "--file", "--open-files-in-pager"),
-    "rg": ("-f", "--file", "--pre", "--pre-glob"),
+             "-fprint", "-fprint0", "-fprintf", "-fls", "-L", "-follow"),
+    "grep": ("-f", "--file", "--open-files-in-pager",
+             "-R", "--dereference-recursive"),
+    "rg": ("-f", "--file", "--pre", "--pre-glob", "-L", "--follow"),
+    "ls": ("-L", "--dereference"),
     "wc": ("--files0-from",),
     "git": ("--output", "--ext-diff", "--textconv"),
     "head": ("--follow",),
     "tail": ("--follow",),
 }
+
+# Short flags that follow symlinks, per base command, matched anywhere in
+# a cluster: grep -R (but -r is safe), rg/ls -L (but -l is safe).
+_FOLLOW_CLUSTER: dict[str, str] = {"grep": "R", "rg": "L", "ls": "L"}
 
 
 class ToolDenied(Exception):
@@ -258,12 +280,23 @@ class Tools:
             return False
         dangerous = _DANGEROUS_FLAGS.get(base, ())
         paths_only = False
+        previous = ""
         for token in args:
             if token == "--" and not paths_only:
                 paths_only = True
+                previous = token
                 continue
             if token == "-":
                 return False  # stdin: would hang waiting for input
+            if any(g in token for g in _GLOB_CHARS) and not (
+                    base == "find" and previous in _FIND_PATTERN_FLAGS):
+                # The shell expands globs after this check: `cat
+                # */secret.txt` or `grep SECRET *.txt` can reach
+                # through a symlinked dir/file to outside the root.
+                # find -name/-path patterns are the exception: they
+                # only match names, they never open the matched path.
+                return False
+            previous = token
             if not paths_only and token.startswith("-"):
                 flag, eq, value = token.partition("=")
                 if any(flag == d for d in dangerous):
@@ -271,6 +304,14 @@ class Tools:
                 # grep/rg `-f` reads patterns from a file, including in a
                 # cluster (`-nf`) or attached (`-fFILE`); `-F` is safe.
                 if base in ("grep", "rg") and re.match(r"^-[a-zA-Z]*f", flag):
+                    return False
+                # Symlink-following short flags inside a cluster:
+                # `grep -Rn`, `rg -Ln`, `ls -RL` all traverse symlinked
+                # directories out of the root. Case matters: grep -r,
+                # rg -l and ls -l do not follow and stay safe.
+                follow = _FOLLOW_CLUSTER.get(base)
+                if follow and re.fullmatch(r"-[a-zA-Z]+", flag) \
+                        and follow in flag[1:]:
                     return False
                 # `tail -f`/`tail -fn 20` would follow forever.
                 if base == "tail" and re.fullmatch(r"-[a-zA-Z]*f[a-zA-Z]*",
@@ -290,8 +331,20 @@ class Tools:
             return f"[dry-run] would run: {command}"
         if not self._is_safe_readonly(command):
             self._gate(f"run shell: {command}")
-        proc = subprocess.run(command, shell=True, cwd=self.root,
-                              capture_output=True, text=True, timeout=120)
+        try:
+            proc = subprocess.run(command, shell=True, cwd=self.root,
+                                  capture_output=True, text=True,
+                                  errors="replace", timeout=120)
+        except subprocess.TimeoutExpired as e:
+            # A timeout is a tool result the agent can react to, not a
+            # crash: TimeoutExpired is not an OSError, so it used to
+            # escape the agent loop as a traceback.
+            partial = e.stdout or ""
+            if isinstance(partial, bytes):
+                partial = partial.decode(errors="replace")
+            return f"exit=124\ntimed out after 120s\n{partial[:20_000]}"
+        except OSError as e:
+            raise ToolDenied(f"could not run shell command: {e}") from e
         out = (proc.stdout + proc.stderr)[:20_000]
         return f"exit={proc.returncode}\n{out}"
 

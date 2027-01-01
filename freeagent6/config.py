@@ -27,6 +27,7 @@ import re
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
+from urllib.parse import urlparse
 
 # Legitimate free-tier presets (verified Dec 2026, see docs/RESEARCH.md).
 # GitHub Models was retired 2026-07-30 and is intentionally NOT a preset.
@@ -99,6 +100,11 @@ FREE_MODELS: dict[str, list[dict[str, Any]]] = {
 _PROVIDER_FIELDS = ("kind", "base_url", "model", "key_env", "free", "signup", "note",
                     "price_per_mtok")
 
+# Transport kinds providers.make_client actually implements: Ollama's
+# own API, Anthropic's, and OpenAI-compatible (everything else used to
+# silently fall through to the OpenAI transport, typos included).
+SUPPORTED_KINDS = ("ollama", "openai", "anthropic")
+
 
 KNOWN_KEYS = {"providers", "monthly_budget_usd", "budget_alert_usd",
               "max_steps", "usage_log", "quota_file", "provider_overrides",
@@ -119,7 +125,9 @@ def _as_budget(value: Any, where: str) -> float:
         raise ValueError(f"{where} must be a number, got {type(value).__name__}")
     try:
         budget = float(value)
-    except (TypeError, ValueError) as e:
+    except (TypeError, ValueError, OverflowError) as e:
+        # OverflowError: a huge JSON integer (10**400) is a valid int
+        # but has no float representation.
         raise ValueError(f"{where} must be a number, got {value!r}") from e
     if not math.isfinite(budget) or budget < 0:
         raise ValueError(f"{where} must be finite and >= 0, got {value!r}")
@@ -143,6 +151,8 @@ def validate_config_data(data: dict[str, Any]) -> list[str]:
         raise ValueError("config 'providers' must be a list of provider names")
     if not order:
         raise ValueError("config 'providers' must not be empty")
+    if any(not name.strip() for name in order):
+        raise ValueError("config 'providers' names must not be empty")
     if len(set(order)) != len(order):
         warnings.append("duplicate providers in 'providers' list")
     overrides = data.get("provider_overrides", {})
@@ -162,15 +172,85 @@ def validate_config_data(data: dict[str, Any]) -> list[str]:
             if field_name in spec and not isinstance(spec[field_name], str):
                 raise ValueError(
                     f"provider_overrides[{name!r}].{field_name} must be a string")
-        if "key_env" in spec and spec["key_env"] is not None \
-                and not isinstance(spec["key_env"], str):
+        # Empty kind/base_url/model used to pass validation and then
+        # fail obscurely at call time (or record usage into ".").
+        for field_name in ("kind", "base_url", "model"):
+            if field_name in spec and not spec[field_name].strip():
+                raise ValueError(
+                    f"provider_overrides[{name!r}].{field_name} "
+                    "must not be empty")
+        base_url = spec.get("base_url", "")
+        if base_url and (any(c.isspace() for c in base_url)
+                         or _URL_CREDENTIALS_RE.search(base_url)):
+            # `freeagent6 config` prints base_url; credentials embedded
+            # in it would be printed too. Keys belong in key_env.
             raise ValueError(
-                f"provider_overrides[{name!r}].key_env must be a string or null")
+                f"provider_overrides[{name!r}].base_url must not contain "
+                "whitespace or embedded credentials; put keys in the "
+                "environment variable named by key_env")
+        if "key_env" in spec and spec["key_env"] is not None and (
+                not isinstance(spec["key_env"], str)
+                or not re.fullmatch(r"[A-Za-z_][A-Za-z0-9_]*",
+                                    spec["key_env"])):
+            raise ValueError(
+                f"provider_overrides[{name!r}].key_env must be an "
+                "environment variable name (letters, digits, '_') or null")
         if "free" in spec and not isinstance(spec["free"], bool):
             raise ValueError(f"provider_overrides[{name!r}].free must be a boolean")
+        price: float | None = None
         if "price_per_mtok" in spec:
-            _as_budget(spec["price_per_mtok"],
-                       f"provider_overrides[{name!r}].price_per_mtok")
+            price = _as_budget(spec["price_per_mtok"],
+                               f"provider_overrides[{name!r}].price_per_mtok")
+        if "kind" in spec and spec["kind"] not in SUPPORTED_KINDS:
+            raise ValueError(
+                f"provider_overrides[{name!r}].kind must be one of "
+                f"{', '.join(SUPPORTED_KINDS)}, got {spec['kind']!r}")
+        if base_url and not (
+                base_url.lower().startswith(("http://", "https://"))
+                and urlparse(base_url).hostname):
+            raise ValueError(
+                f"provider_overrides[{name!r}].base_url must start "
+                f"with http:// or https://, got {base_url!r}")
+        preset = PRESETS.get(name)
+        if preset is not None:
+            if not preset["free"] and spec.get("free") is True:
+                # Relabelling a known paid provider as free would
+                # bypass the $0 budget guard entirely.
+                raise ValueError(
+                    f"provider_overrides[{name!r}].free must not be "
+                    f"true: {name} is a paid provider with no free "
+                    "API tier, so it stays behind the budget guard")
+            if "key_env" in spec and spec["key_env"] is not None \
+                    and spec["key_env"] != preset["key_env"]:
+                # An imported config must not be able to point a
+                # known provider at some other secret in the
+                # environment (AWS_SECRET_ACCESS_KEY, ...) and ship
+                # it to a base_url host. Same value or null is fine.
+                raise ValueError(
+                    f"provider_overrides[{name!r}].key_env must not "
+                    f"differ from the preset {preset['key_env']!r} "
+                    f"(got {spec['key_env']!r}); use null for no key, "
+                    "or define a custom provider for a different "
+                    "environment variable")
+            if base_url:
+                host = urlparse(base_url).hostname
+                preset_host = urlparse(str(preset["base_url"])).hostname
+                if host and preset_host and host.lower() != preset_host.lower():
+                    warnings.append(
+                        f"provider {name!r} base_url host is {host}, "
+                        f"not the preset {preset_host}: requests and "
+                        "the API key will be sent to that host")
+        # A paid route with no positive price estimates every call at
+        # $0, so the budget guard would never trip.
+        effective_free = spec.get("free", preset["free"] if preset else None)
+        if effective_free is False:
+            effective_price = price if price is not None else (
+                preset.get("price_per_mtok", 0.0) if preset else 0.0)
+            if not effective_price or effective_price <= 0:
+                raise ValueError(
+                    f"provider_overrides[{name!r}].price_per_mtok "
+                    "must be > 0 for a paid provider, so the budget "
+                    "guard can estimate its cost")
     for name in order:
         if name not in PRESETS:
             spec = overrides.get(name, {})
@@ -180,6 +260,18 @@ def validate_config_data(data: dict[str, Any]) -> list[str]:
                     f"unknown provider {name!r}: known providers are "
                     f"{', '.join(DEFAULT_ORDER)}; a custom provider must define "
                     f"{', '.join(missing)} under provider_overrides")
+            if "free" not in spec:
+                # The Provider dataclass defaults free=True, so a
+                # custom endpoint that actually bills (e.g. a paid
+                # API behind an OpenAI-compatible URL) would bypass
+                # the $0 budget guard unless the user says so out
+                # loud. Make them say it.
+                raise ValueError(
+                    f"custom provider {name!r} must explicitly set "
+                    f"\"free\": true or \"free\": false under "
+                    f"provider_overrides[{name!r}] (add \"free\": true "
+                    "only if it truly costs $0; a paid provider also "
+                    "needs \"price_per_mtok\" > 0)")
     if "monthly_budget_usd" in data:
         _as_budget(data["monthly_budget_usd"], "monthly_budget_usd")
     if data.get("budget_alert_usd") is not None:
@@ -187,8 +279,17 @@ def validate_config_data(data: dict[str, Any]) -> list[str]:
     if "max_steps" in data:
         _as_max_steps(data["max_steps"])
     for key in ("usage_log", "quota_file"):
-        if key in data and not isinstance(data[key], str):
-            raise ValueError(f"config {key!r} must be a string path")
+        if key in data and (not isinstance(data[key], str)
+                            or not data[key].strip()):
+            raise ValueError(f"config {key!r} must be a non-empty string path")
+        if key in data:
+            normalized = os.path.normpath(data[key].strip())
+            if normalized == "/dev" or normalized.startswith("/dev/"):
+                # /dev/null as the usage log would silently discard
+                # every spend record and defeat the budget guard.
+                raise ValueError(
+                    f"config {key!r} must be a regular file path, "
+                    f"not a device path under /dev/ (got {data[key]!r})")
     profiles = data.get("profiles", {})
     if profiles is None:
         profiles = {}
@@ -245,10 +346,15 @@ def read_raw_config(path: str | Path | None = None,
     cand = find_config_file(path)
     if cand is None:
         if required and path:
+            if Path(path).is_dir():
+                raise ValueError(
+                    f"config path is a directory, not a file: {path}")
             raise ValueError(f"no such config file: {path}")
         return {}
     try:
-        data = json.loads(cand.read_text())
+        # utf-8-sig: a config saved by a Windows editor with a BOM
+        # is still the same JSON.
+        data = json.loads(cand.read_text(encoding="utf-8-sig"))
     except json.JSONDecodeError as e:
         raise ValueError(f"invalid JSON in config {cand}: {e}") from e
     if not isinstance(data, dict):
@@ -443,6 +549,10 @@ class Config:
         providers: list[Provider] = []
         for name in order:
             spec = {**PRESETS.get(name, {}), **overrides.get(name, {})}
+            if isinstance(spec.get("base_url"), str):
+                # "http://localhost:11434/" would build "//api/chat"
+                # URLs; a trailing slash is a typo, not a path prefix.
+                spec["base_url"] = spec["base_url"].rstrip("/")
             providers.append(Provider(name=name, **{
                 k: spec[k] for k in _PROVIDER_FIELDS if k in spec}))
         env_alert = os.environ.get("FREEAGENT6_BUDGET_ALERT_USD")

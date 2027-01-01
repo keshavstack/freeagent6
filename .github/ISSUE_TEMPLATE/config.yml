@@ -1,0 +1,14 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Support and questions
+    url: https://github.com/keshavstack/freeagent6/blob/main/SUPPORT.md
+    about: Read SUPPORT.md first — it covers setup help, provider questions, and where to ask.
+  - name: GitHub Discussions
+    url: https://github.com/keshavstack/freeagent6/discussions
+    about: Questions, ideas, and show-and-tell that are not bug reports.
+  - name: Security vulnerability
+    url: https://github.com/keshavstack/freeagent6/security/advisories/new
+    about: Report vulnerabilities privately. Never post keys or exploit details in a public issue.
+  - name: Documentation
+    url: https://github.com/keshavstack/freeagent6/tree/main/docs
+    about: Install guide, provider table, configuration, security model, and FAQ.

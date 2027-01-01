@@ -10,6 +10,7 @@ from pathlib import Path
 from typing import Any
 
 from .router import Router
+from .secrets import scan_text
 
 DEFAULT_CONFIG: dict[str, Any] = {
     "providers": ["ollama", "gemini", "groq", "openrouter"],
@@ -256,9 +257,12 @@ def detect_test_command(root: str | Path = ".") -> list[str] | None:
     pkg = root / "package.json"
     if pkg.is_file():
         try:
-            scripts = json.loads(pkg.read_text()).get("scripts", {})
+            data = json.loads(pkg.read_text(errors="replace"))
         except (OSError, json.JSONDecodeError):
-            scripts = {}
+            data = {}
+        # A package.json that is a JSON list/string is malformed, not
+        # a reason to crash test detection with AttributeError.
+        scripts = data.get("scripts", {}) if isinstance(data, dict) else {}
         if isinstance(scripts, dict) and "test" in scripts:
             return ["npm", "test", "--silent"]
     if (root / "Cargo.toml").is_file():
@@ -274,8 +278,11 @@ def detect_test_command(root: str | Path = ".") -> list[str] | None:
 def run_tests(root: str | Path = ".", command: str | None = None,
               timeout: int = 600) -> dict[str, Any]:
     """Run the project's tests; return exit code, duration, output tail."""
-    if timeout < 1:
-        raise ValueError("timeout must be >= 1 second")
+    if isinstance(timeout, bool) or not isinstance(timeout, int) \
+            or not 1 <= timeout <= 86_400:
+        # The cap also stops absurd values (999999999) from dying in
+        # subprocess with OverflowError instead of a clear message.
+        raise ValueError("timeout must be between 1 and 86400 seconds")
     argv = shlex.split(command) if command else detect_test_command(root)
     if not argv:
         raise ValueError("no test command detected (looked for tests/, "
@@ -310,31 +317,68 @@ def load_context_files(patterns: list[str],
                        exclude: list[str] | None = None) -> dict[str, Any]:
     """Expand --context globs into capped file contents for the agent.
 
-    ``max_chars`` is the visible context budget (the caller reports it and
-    the token estimate); ``exclude`` globs drop matches. Secret-bearing
-    files are refused outright -- context must never carry a credential
-    to a model, even when the user globbed it in by accident.
+    Context is sent to a provider, so it gets the same containment
+    as the tools sandbox: every matched file must resolve inside
+    the project root (no ``../``, absolute paths outside, or
+    symlink escapes), ``.env`` and other secret-bearing files are
+    refused, and content matching the secret scanner is refused
+    rather than uploaded. Each pattern must match at least one
+    file, so a typo'd pattern cannot silently attach nothing
+    while a later pattern masks it. ``max_chars`` is the visible
+    context budget (the caller reports it and the token
+    estimate); ``exclude`` globs drop matches.
     """
     import fnmatch as _fnmatch
 
     from .repomap import _is_secret_file
 
-    if max_chars < 1:
+    if isinstance(max_chars, bool) or not isinstance(max_chars, int) \
+            or max_chars < 1:
         raise ValueError("--context-max-chars must be >= 1")
-    root = Path(root)
-    seen: list[Path] = []
+    # The hard cap still applies however large a budget is asked for.
+    max_chars = min(max_chars, CONTEXT_MAX_BYTES)
+    root_resolved = Path(root).resolve()
+    seen: list[Path] = []  # resolved paths, deduped, in match order
     for pattern in patterns:
-        matches = sorted(root.glob(pattern)) if any(
-            c in pattern for c in "*?[") else [root / pattern]
+        if any(c in pattern for c in "*?["):
+            pattern_path = Path(pattern)
+            if pattern_path.is_absolute():
+                anchor = Path(pattern_path.anchor)
+                matches = sorted(anchor.glob(
+                    str(pattern_path.relative_to(anchor))))
+            else:
+                matches = sorted(Path(root).glob(pattern))
+        else:
+            matches = [Path(root) / pattern]
+        matched_files = 0
         for match in matches:
-            if match.is_file() and match not in seen:
-                seen.append(match)
+            if not match.is_file():
+                continue
+            matched_files += 1
+            resolved = match.resolve()
+            if not resolved.is_relative_to(root_resolved):
+                raise ValueError(
+                    f"--context file {match} resolves outside the "
+                    f"project root ({root_resolved}); refusing to "
+                    "attach files from outside the project")
+            for name in {match.name, resolved.name}:
+                if name == ".env" or (name.startswith(".env.")
+                                      and name != ".env.example"):
+                    raise ValueError(
+                        f"--context refuses env file {match}: secrets "
+                        "must never be sent to a provider "
+                        "(.env.example is allowed)")
+            if resolved not in seen:
+                seen.append(resolved)
+        if not matched_files:
+            raise ValueError(
+                f"no files matched --context pattern {pattern!r}")
     if exclude:
         seen = [p for p in seen if not any(
-            _fnmatch.fnmatch(str(p.relative_to(root))
-                             if p.is_relative_to(root) else str(p), pat)
+            _fnmatch.fnmatch(str(p.relative_to(root_resolved)), pat)
             or _fnmatch.fnmatch(p.name, pat) for pat in exclude)]
-    secret = [str(p) for p in seen if _is_secret_file(p)]
+    secret = [str(p.relative_to(root_resolved)) for p in seen
+              if _is_secret_file(p)]
     if secret:
         raise ValueError(
             "refusing to attach secret-bearing file(s) as context: "
@@ -347,16 +391,27 @@ def load_context_files(patterns: list[str],
     total = 0
     used: list[str] = []
     truncated = False
-    for path in seen[:CONTEXT_MAX_FILES]:
-        raw = path.read_bytes()[:max_chars]
+    for path in seen:
+        if len(used) >= CONTEXT_MAX_FILES or total >= max_chars:
+            truncated = truncated or len(seen) > len(used)
+            break
+        # Read at most the budget from disk; never load a huge file
+        # whole just to truncate it afterwards.
+        with path.open("rb") as f:
+            raw = f.read(max_chars)
         text = raw.decode("utf-8", errors="replace")
+        rel = str(path.relative_to(root_resolved))
+        findings = scan_text(text, rel)
+        if findings:
+            raise ValueError(
+                f"--context refuses {rel}: content matches the secret "
+                f"scanner ({ '; '.join(findings)}); remove the secret "
+                "or do not attach this file")
         if total + len(text) > max_chars:
             text = text[:max(0, max_chars - total)]
             truncated = True
         if not text:
-            break
-        rel = str(path.relative_to(root)) if path.is_relative_to(root) \
-            else str(path)
+            continue  # an empty file is skipped, not a stop sign
         chunks.append(f"--- {rel} ---\n{text}")
         used.append(rel)
         total += len(text)

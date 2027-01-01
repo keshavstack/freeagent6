@@ -1,0 +1,55 @@
+name: Feature request
+description: Suggest an improvement to the agent, router, CLI, or docs.
+title: "[Feature]: "
+labels: [enhancement]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        FreeAgent6's constraints: stdlib-only Python, a hard budget guard
+        that defaults to $0, legitimate free tiers only, and keys from
+        environment variables only. Requests that need promo abuse, leaked
+        keys, or ToS bypasses will be closed. **Never paste API keys.**
+  - type: textarea
+    id: problem
+    attributes:
+      label: Problem
+      description: What are you trying to do that is hard or impossible today?
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: Proposed solution
+      description: What should FreeAgent6 do? A sketch of the command/flag/behaviour helps.
+    validations:
+      required: true
+  - type: textarea
+    id: alternatives
+    attributes:
+      label: Alternatives considered
+      description: Workarounds you use today, or how other tools handle this.
+  - type: dropdown
+    id: area
+    attributes:
+      label: Area
+      options:
+        - CLI / commands
+        - Agent loop / tools
+        - Router / budget guard / quotas
+        - Providers
+        - Sessions / configuration
+        - Security / secret scanner
+        - Documentation
+        - Other
+    validations:
+      required: true
+  - type: checkboxes
+    id: checks
+    attributes:
+      label: Before submitting
+      options:
+        - label: This keeps the $0-by-default promise (or clearly says why it cannot).
+          required: true
+        - label: I checked existing issues and the roadmap for a duplicate.
+          required: true

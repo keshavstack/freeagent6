@@ -1,0 +1,64 @@
+name: Provider request
+description: Ask for a new legitimate free-tier (or clearly paid) provider preset.
+title: "[Provider]: "
+labels: [providers, enhancement]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Provider presets must be **legitimate** routes: an official free
+        tier you sign up for yourself, a local model runner, or a clearly
+        paid API behind the budget guard. No promo abuse, account farming,
+        leaked/shared keys, or ToS bypasses. **Never paste API keys.**
+  - type: input
+    id: provider-name
+    attributes:
+      label: Provider name
+      placeholder: "Example AI"
+    validations:
+      required: true
+  - type: input
+    id: signup-url
+    attributes:
+      label: Official signup / docs URL
+      description: Link to the provider's own page describing the free tier.
+      placeholder: "https://example.com/pricing"
+    validations:
+      required: true
+  - type: textarea
+    id: free-tier
+    attributes:
+      label: Free-tier terms (with source and date checked)
+      description: >
+        Allowance (requests/tokens per day), whether a card is required,
+        which models are included, and any data-use caveats. Cite the page
+        you read and the date you checked it — free tiers churn.
+    validations:
+      required: true
+  - type: dropdown
+    id: api-shape
+    attributes:
+      label: API shape
+      options:
+        - OpenAI-compatible chat completions
+        - Anthropic-compatible
+        - Custom (describe below)
+        - Not sure
+    validations:
+      required: true
+  - type: input
+    id: models
+    attributes:
+      label: Suggested default model(s)
+      description: Model IDs available on the free tier, if known.
+  - type: checkboxes
+    id: checks
+    attributes:
+      label: Before submitting
+      options:
+        - label: This is an official free tier (or clearly paid route), not a promo exploit or shared key.
+          required: true
+        - label: I included a source link and the date I checked the limits.
+          required: true
+        - label: I did not paste any API key.
+          required: true

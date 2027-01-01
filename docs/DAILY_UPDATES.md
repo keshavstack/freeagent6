@@ -167,6 +167,9 @@ Each item is scoped to land (or land a complete first slice) in a day.
    pages, with stale presets removed. Repeat monthly.
 2. **Quota reset handling** — make daily quota resets explicit about
    timezone (provider-local vs UTC) and cover the boundary with tests.
+   *(Done in v0.5.3: `usage`/`doctor` report the local-midnight reset
+   in local time and UTC with per-provider remaining counts; boundary
+   tests cover IST, UTC, year-end, exact midnight, and DST.)*
 3. **Retry/backoff policy** — bounded exponential backoff with jitter on
    transient 5xx responses, distinct from 429 fallback; never retry a paid
    route into unexpected spend.

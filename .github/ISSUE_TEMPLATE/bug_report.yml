@@ -1,0 +1,82 @@
+name: Bug report
+description: Something in FreeAgent6 does not work as documented.
+title: "[Bug]: "
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for reporting. **Never paste API keys, tokens, or `.env`
+        contents into an issue.** If a key was exposed anywhere, rotate it
+        with the provider first, then report. For security vulnerabilities,
+        use GitHub private vulnerability reporting instead (see SECURITY.md).
+  - type: input
+    id: version
+    attributes:
+      label: FreeAgent6 version
+      description: Output of `freeagent6 --version` (or the commit, if from source).
+      placeholder: "0.2.0"
+    validations:
+      required: true
+  - type: input
+    id: os
+    attributes:
+      label: Operating system
+      placeholder: "Ubuntu 24.04 / macOS 15 / Windows 11 (WSL2)"
+    validations:
+      required: true
+  - type: input
+    id: python
+    attributes:
+      label: Python version
+      description: Output of `python --version`.
+      placeholder: "Python 3.12.4"
+    validations:
+      required: true
+  - type: dropdown
+    id: provider
+    attributes:
+      label: Provider in use
+      options:
+        - Ollama (local)
+        - Gemini (free tier)
+        - Groq (free tier)
+        - OpenRouter :free
+        - Anthropic (paid, optional)
+        - Mock / demo
+        - Not provider-specific
+    validations:
+      required: true
+  - type: textarea
+    id: what-happened
+    attributes:
+      label: What happened?
+      description: What you ran, what you expected, and what happened instead.
+      placeholder: "Ran `freeagent6 ask \"...\"`, expected ..., got ..."
+    validations:
+      required: true
+  - type: textarea
+    id: reproduce
+    attributes:
+      label: Steps to reproduce
+      description: The smallest command sequence that triggers it. Redact keys and private paths.
+      placeholder: |
+        1. ...
+        2. ...
+    validations:
+      required: true
+  - type: textarea
+    id: logs
+    attributes:
+      label: Output / logs
+      description: Paste relevant output (e.g. `freeagent6 doctor`, `--json` output). Redact keys.
+      render: shell
+  - type: checkboxes
+    id: checks
+    attributes:
+      label: Before submitting
+      options:
+        - label: I removed all API keys, tokens, and personal data from this report.
+          required: true
+        - label: I checked existing issues for a duplicate.
+          required: true

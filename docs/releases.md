@@ -16,9 +16,12 @@ downloadable releases are on
 
 | Version | Theme |
 |---|---|
+| 0.7.1 | Merge release: v0.7.0 features (undo/redo, `fix`, `search`, map, templates) plus the v0.5.3/v0.5.4 sandbox/budget/config/secret hardening |
 | 0.7.0 | Undo/redo checkpoints, `fix` test-fix loop, codebase `search`, `ask --stdin`, context budgets |
 | 0.6.0 | Repo `map` + prompt templates, per-provider usage stats, secret-scanner hardening, session rename (catch-up release) |
-| 0.5.2 | Shell-sandbox hardening, Ollama model guidance in `doctor` |
+| 0.5.4 | Sessions rename, budget/config/context/secret hardening |
+| 0.5.3 | Daily-quota reset reporting (local + UTC) in `usage`/`doctor`, corrupt-usage-log and malformed-provider hardening, more sandbox escapes closed |
+| 0.5.2 | Shell-sandbox hardening, `doctor` Ollama model-pulled check + RAM-sized model guidance |
 | 0.5.1 | Scriptable `doctor` exit codes, corrupt-session reporting, finite-number flag validation |
 | 0.5.0 | Repo `stats`, portable config (export/import/diff), budget alerts + forecast, offline toolbox (`check`/`todo`/`changelog`) |
 | 0.4.0 | `review` + `test` runner, `--context` files, usage dashboard |

@@ -83,17 +83,25 @@ portable JSON file (messages only — never keys or config);
 `import <file> [--as ID] [--force]` restores it on any machine and
 refuses to overwrite an existing session without `--force`.
 `prune --keep N` deletes all but the N most recently updated
-sessions. `rename OLD --as NEW` renames a session preserving its
-messages and timestamps, refusing to overwrite an existing session
-or to rename a corrupt file. `list` shows message and character counts, and warns about
-corrupt session files instead of hiding them (they appear under
-`"corrupt"` in `--json` output and are never deleted automatically).
+sessions. `rename OLD NEW` (or `rename OLD --as NEW`) renames a
+session (updating the id stored inside its file, preserving
+messages and timestamps) and refuses a missing/corrupt source,
+the same id, or an existing target; `--json` reports
+`{"ok": true, "from": OLD, "to": NEW, ...}`. `list` shows message
+and character counts, and warns about corrupt session files instead
+of hiding them (they appear under `"corrupt"` in `--json` output
+and are never deleted automatically).
 
 ## Diagnostics and configuration
 
 ### `doctor [--live] [--fix] [--json]`
 Which routes are ready, budget state, daily quota usage, and your $0
-runway. `--live` probes remote providers and reports latency.
+runway. The report states when the daily free-quota counter resets —
+local time and UTC, with the wait — and each configured route shows
+how many free requests are left today under its known daily cap
+(`quota`, `remaining_today`, and `cap_reached` in `--json`; see
+`usage` below for the reset basis). `--live` probes remote providers
+and reports latency.
 `--fix` prints a concrete fix for every unready route and creates the
 local state directory. Ollama counts as ready only when the configured
 model is actually pulled — a running server without it reports
@@ -141,7 +149,23 @@ secret-checked before anything is printed.
 ### `usage [--days N] [--alert-usd X] [--forecast] [--json] [--format csv] [--export PATH] [--month YYYY-MM]`
 Token usage, cost estimates, and quota state for the current month.
 `--format csv` prints one row per recorded call; `--export PATH`
-writes that CSV to a file. `--days N` shows a per-day dashboard.
+writes that CSV to a file. `--days N` (1–366) shows a per-day
+dashboard.
+
+Daily quota: each provider line shows requests today and, where a
+free daily cap is known (Groq ~100/day, OpenRouter 50/day), how many
+are left. The report ends with when the daily counter resets, in
+local time and UTC. FreeAgent6 counts daily caps by **local calendar
+date**, so its counter resets at local midnight; a provider's own
+reset may differ (many free tiers reset at UTC midnight), which is
+why both clocks are shown rather than one being implied. `--json`
+carries a `quota` object — `basis` (`"local-midnight"`), `date`,
+`timezone`, `utc_offset`, `resets_at_local`, `resets_at_utc`,
+`seconds_until_reset`, and per-provider `requests_today`,
+`daily_cap`, `remaining_today`, `cap_reached` — and each
+`by_provider` bucket repeats `daily_cap`/`remaining_today`/
+`cap_reached` so scripts need no join. `doctor --json` carries the
+same `quota` object. Runnable example: `examples/quota_status.py`.
 
 Budget alerts: `--alert-usd X` (or `budget_alert_usd` in config, or
 `FREEAGENT6_BUDGET_ALERT_USD`) warns when month spend reaches $X;
@@ -168,9 +192,11 @@ months are an error, not a guess.
 
 ## Sessions and shell
 
-### `sessions [list|show ID|delete ID] [--yes] [--json]`
-List saved sessions (default), print one session's messages, or delete
-one (asks first unless `--yes`).
+### `sessions [list|show ID|delete ID|rename OLD NEW] [--yes] [--json]`
+List saved sessions (default), print one session's messages, delete
+one (asks first unless `--yes`), or rename one with
+`sessions rename OLD NEW` (refuses an existing target; `--json`
+supported).
 
 ### `completions <bash|zsh|fish> [--install]`
 Print the completion script, or `--install` it to the standard path

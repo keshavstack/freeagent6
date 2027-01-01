@@ -30,7 +30,7 @@
 <text x="64" y="298" font-size="16.5" fill="#94a3b8">Local models · free tiers · automatic fallback</text>
 <text x="64" y="324" font-size="16.5" fill="#94a3b8">Hard budget guard · zero dependencies</text>
 <g font-size="14" font-weight="700">
-<rect x="64" y="348" width="118" height="36" rx="18" fill="#2ee6a8" fill-opacity=".12" stroke="#2ee6a8" stroke-opacity=".55"/><text x="84" y="371" fill="#2ee6a8">232 tests</text>
+<rect x="64" y="348" width="118" height="36" rx="18" fill="#2ee6a8" fill-opacity=".12" stroke="#2ee6a8" stroke-opacity=".55"/><text x="84" y="371" fill="#2ee6a8">340 tests</text>
 <rect x="194" y="348" width="132" height="36" rx="18" fill="#38bdf8" fill-opacity=".10" stroke="#38bdf8" stroke-opacity=".5"/><text x="214" y="371" fill="#7dd3fc">Python 3.10+</text>
 <rect x="338" y="348" width="150" height="36" rx="18" fill="#f59e0b" fill-opacity=".10" stroke="#f59e0b" stroke-opacity=".5"/><text x="358" y="371" fill="#fbbf24">Updates 2× daily</text>
 </g>

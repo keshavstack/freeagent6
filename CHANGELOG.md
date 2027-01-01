@@ -7,6 +7,24 @@ breaking CLI/config changes bump the minor version and are called out here).
 
 ## [Unreleased]
 
+## [0.7.1] — 2026-12-31
+
+Merge release, honestly: v0.6.0/v0.7.0 shipped from the v0.5.2 base
+without the v0.5.3/v0.5.4 hardening, which had been built locally but
+never published. This release merges the two lines so neither is lost:
+the v0.7.0 features (repo `map`, prompt templates, undo/redo
+checkpoints, the `fix` loop, codebase `search`, `ask --stdin`, context
+budgets, per-provider attempt/latency stats) plus the v0.5.3/v0.5.4
+hardening (sandbox escapes, budget-guard recording, config trust
+boundaries, `--context` containment, secret-scanner strictness, quota
+reset reporting with remaining-today counts). Where both lines built
+the same thing differently, both spellings keep working:
+`sessions rename OLD NEW` and `sessions rename OLD --as NEW`; `usage`
+and `doctor` report both the `quota` object and `quota_reset`. The
+stricter rule wins where they disagreed (a placeholder word no longer
+whitelists a real-shaped key; paid overspend is recorded, then
+reported). Still stdlib-only, still $0 by default.
+
 ## [0.7.0] — 2026-12-31
 
 Trust + fix loop: make the agent safe to let loose, then let it close
@@ -93,6 +111,137 @@ by default. 252 tests.
   matching pattern. Per-line `freeagent6:allow-secret` marker is
   the explicit escape hatch for fake fixtures — deliberately no
   file-wide allowlist.
+## [0.5.4] — 2026-12-29
+
+Budget-guard and trust-boundary hardening: paid spend can no longer
+escape the usage log, config files can no longer quietly repoint a
+provider or its key, `--context` cannot attach files from outside
+the project or with secrets in them, and sessions can be renamed.
+Still stdlib-only, still $0 by default.
+
+### Added
+
+- `freeagent6 sessions rename OLD NEW`: renames a saved session and
+  updates the id stored inside its file, preserving messages and
+  timestamps. It refuses a missing or corrupt source and an
+  existing target, validates the new id like every other session
+  id, and supports `--json` success/error output.
+
+### Fixed
+
+- **Budget guard recording:** a paid call that overshot the monthly
+  budget raised an error *without recording its cost*, so recorded
+  spend never moved and every later call passed the guard and spent
+  again. The actual cost is now recorded first, then the overshoot
+  is reported with further paid calls blocked. A paid provider is
+  also skipped up front when the usage-log path exists but is not a
+  regular file (a directory, `/dev/null`, …), since spend that
+  cannot be recorded must never happen; a free reply is no longer
+  lost when its usage record cannot be written.
+- **Config validation:** a huge JSON integer budget crashed with
+  `OverflowError`; provider `base_url` overrides must now start
+  with `http://`/`https://` and `kind` must be a supported
+  transport. A known paid provider cannot be relabelled
+  `"free": true`, any paid provider needs `price_per_mtok` > 0, and
+  a custom provider must explicitly state `"free": true/false`
+  instead of defaulting to free. A known provider's `key_env`
+  cannot be repointed at a different environment variable, a
+  `base_url` host that differs from the preset warns that the API
+  key will be sent there, and `usage_log`/`quota_file` device paths
+  under `/dev/` are rejected.
+- **Redirects:** provider requests no longer forward the
+  `Authorization` (or `x-api-key`) header when a redirect crosses to
+  a different host; same-host redirects keep working.
+- **`--context` containment:** matched files must resolve inside
+  the project root (`../`, absolute paths outside, and symlink
+  escapes are refused), `.env` files are refused (`.env.example`
+  is allowed), content matching the secret scanner is refused
+  instead of sent to a provider, every pattern must match at least
+  one file, an empty file is skipped rather than masking later
+  patterns, and at most the context cap is read from disk.
+- **Secret scanner:** files with invalid UTF-8 are scanned instead
+  of skipped as clean, a placeholder word on a line no longer
+  whitelists a real-shaped key (only the generic pattern is
+  excused), symlinked directories are followed with a cycle guard,
+  and a FIFO/socket scan root is an error instead of "clean".
+- **CLI safety:** an explicitly passed `--config` that is missing
+  or a directory errors clearly instead of silently using defaults
+  (the default config search is unchanged), configs saved with a
+  UTF-8 BOM load, and `demo` refuses to overwrite an existing
+  `hello.py`, never records mock calls in the real usage log, and
+  no longer fails just because your real config is broken.
+- **Tracebacks:** `test --timeout` is capped at 86400 seconds,
+  `check --max-file-mb` validates a finite range and honours tiny
+  values instead of truncating them to 0 bytes, and a
+  `package.json` containing a JSON list no longer crashes test
+  detection.
+- **Usage CSV export:** cells starting with `=`, `+`, `-`, `@`, tab,
+  or CR are quoted with a leading single quote so spreadsheets
+  cannot interpret them as formulas.
+
+## [0.5.3] — 2026-12-28
+
+Quota visibility and corrupt-state hardening: `usage`/`doctor` now
+state exactly when the daily free-quota counter resets (local time
+and UTC) and how much is left today, and a corrupt usage log or a
+malformed provider reply can no longer crash a command or defeat the
+budget guard. Still stdlib-only, still $0 by default.
+
+### Added
+
+- Daily-quota reset reporting in `freeagent6 usage` and
+  `freeagent6 doctor`: the reset instant in local time and UTC, the
+  wait until then, and per-provider requests left today under the
+  known free daily cap. `--json` gains a `quota` object
+  (`basis: "local-midnight"`, `date`, `timezone`, `utc_offset`,
+  `resets_at_local`, `resets_at_utc`, `seconds_until_reset`, and
+  per-provider `requests_today`/`daily_cap`/`remaining_today`/
+  `cap_reached`); `usage --json` also carries `daily_cap`,
+  `remaining_today`, and `cap_reached` on each `by_provider` bucket.
+  The basis is stated, not implied: FreeAgent6 counts daily caps by
+  local calendar date, so its counter resets at local midnight,
+  while a provider's own reset may differ (many free tiers reset at
+  UTC midnight). The router's cap-reached skip message now names the
+  reset time too. New runnable example: `examples/quota_status.py`.
+
+### Fixed
+
+- **Shell sandbox escapes (round two):** recursive commands that
+  follow symlinks — `grep -R`, `rg -L`/`--follow`, `find -L`/`-follow`,
+  `ls -RL` — read outside the project root without confirmation, even
+  though every argument was inside it, and shell globs expanded after
+  the literal path check (`cat */secret.txt`, `grep SECRET *.txt`
+  through a symlinked directory/file). Following flags (including in
+  clusters like `-Rn`) and glob arguments now require confirmation;
+  `find -name "*.txt"` pattern arguments still run, since they only
+  match names. A shell command that hits the 120s timeout now returns
+  `exit=124` with its partial output instead of crashing the agent.
+- **Corrupt usage log:** negative, non-finite (`Infinity`/`NaN`),
+  boolean, or absurdly large token/cost values in a hand-edited
+  `usage.jsonl` crashed `usage`/`doctor` with `OverflowError`, made
+  `--json` output invalid, and — worst — a negative `cost_usd` offset
+  real recorded spend, defeating the monthly budget guard. Corrupt
+  values now count as 0 on read and are sanitized on record; a
+  non-UTF-8 byte in the log no longer crashes every command.
+  `usage --days` is capped at 366 (`--days 100000000` used to die with
+  a date-overflow traceback).
+- **Malformed provider replies:** non-object JSON bodies, `usage` as
+  a list, string/null/negative token counts, list-shaped stream
+  deltas, and null stream content raised `AttributeError`/`TypeError`
+  tracebacks instead of falling back. They now become clean
+  `ProviderError`s or sanitized token counts (local estimate as
+  fallback); network timeouts/resets (`TimeoutError`/`OSError`, not
+  just `URLError`) are provider failures the router falls back from.
+- **Config validation:** empty `usage_log`/`quota_file`, empty
+  provider names, empty override `kind`/`base_url`/`model`, and
+  non-environment-variable `key_env` values passed validation and
+  failed obscurely later; a `base_url` with embedded credentials
+  would have been printed by `freeagent6 config`. All are now
+  rejected with a clear message, and a trailing slash on `base_url`
+  is normalized instead of building `//api/chat` URLs.
+- **`changelog --since` option injection:** `--since --output=/tmp/x`
+  was parsed by git as an option and wrote a file. Only plain refs
+  (tag/branch/sha) are accepted now.
 
 ## [0.5.2] — 2026-12-27
 

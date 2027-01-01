@@ -113,6 +113,34 @@ class SessionStore:
                        created_at=_ts("created_at"),
                        updated_at=_ts("updated_at"))
 
+    def rename(self, old_id: str, new_id: str) -> Session:
+        """Rename a session, updating the id stored inside the file.
+
+        Refuses a missing or corrupt source and an existing target --
+        rename must never silently overwrite or lose a session.
+        Messages and timestamps are preserved exactly.
+        """
+        validate_session_id(old_id)
+        validate_session_id(new_id)
+        source = self.path_for(old_id)
+        target = self.path_for(new_id)
+        if not source.is_file():
+            raise FileNotFoundError(
+                f"no such session: {old_id} ({source})")
+        if target.exists():
+            raise ValueError(
+                f"session {new_id!r} already exists; choose a "
+                "different new id")
+        session = self.load(old_id)  # corrupt source raises here
+        renamed = Session(id=new_id, messages=session.messages,
+                          created_at=session.created_at,
+                          updated_at=session.updated_at)
+        tmp = target.with_suffix(".json.tmp")
+        tmp.write_text(json.dumps(renamed.to_dict(), indent=2) + "\n")
+        tmp.replace(target)  # atomic; source removed only after this
+        source.unlink()
+        return renamed
+
     def list(self) -> list[dict[str, Any]]:
         """Session summaries, most recently updated first."""
         if not self.root.is_dir():

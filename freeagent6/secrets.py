@@ -9,6 +9,7 @@ file-wide or config-wide allowlist to hide a real leak behind.
 """
 from __future__ import annotations
 
+import os
 import re
 from pathlib import Path
 
@@ -53,13 +54,32 @@ def scan_text(text: str, where: str = "<text>") -> list[str]:
     for i, line in enumerate(text.splitlines(), 1):
         if ALLOW_MARKER in line:
             continue
-        if any(p in line.lower() for p in PLACEHOLDERS):
-            continue
+        placeholder = any(p in line.lower() for p in PLACEHOLDERS)
         for name, pat in PATTERNS:
+            # The placeholder heuristic only excuses the generic
+            # pattern ("api_key = 'your-key-here'"). A high-confidence
+            # match (a real-shaped anthropic/github/aws key) is a
+            # finding even on a line that also says "example" --
+            # otherwise one word whitelists a leaked key.
+            if placeholder and name == "generic-secret":
+                continue
             if pat.search(line):
                 findings.append(f"{where}:{i}: possible {name}")
                 break  # most specific match only; one leak, one finding
     return findings
+
+
+def _scan_file(path: Path) -> list[str]:
+    if path.name == ".env" or (path.name.startswith(".env.")
+                               and path.name != ".env.example"):
+        return [f"{path}: env file must never be committed"]
+    try:
+        # errors="replace": a key in a file with invalid UTF-8 bytes
+        # elsewhere must still be found, not skipped as clean.
+        text = path.read_text(errors="replace")
+    except OSError:
+        return []
+    return scan_text(text, str(path))
 
 
 def scan_tree(root: str | Path = ".") -> list[str]:
@@ -67,17 +87,30 @@ def scan_tree(root: str | Path = ".") -> list[str]:
     if not root.exists():
         # A typo'd path must never report "clean".
         raise ValueError(f"no such path: {root}")
+    if root.is_file():
+        return _scan_file(root)
+    if not root.is_dir():
+        # FIFO/socket/device: exists, but there is nothing scannable;
+        # reporting "clean" would be a lie (and opening it could block).
+        raise ValueError(f"not a file or directory: {root}")
     findings: list[str] = []
-    paths = [root] if root.is_file() else sorted(root.rglob("*"))
-    for p in paths:
-        if not p.is_file() or any(d in p.parts for d in SKIP_DIRS):
-            continue
-        if p.name == ".env" or (p.name.startswith(".env.") and p.name != ".env.example"):
-            findings.append(f"{p}: env file must never be committed")
-            continue
-        try:
-            text = p.read_text(errors="strict")
-        except (UnicodeDecodeError, OSError):
-            continue
-        findings += scan_text(text, str(p))
+    # Follow symlinked directories (a secret behind a symlink is still
+    # a secret in the tree), with a visited-realpath guard so symlink
+    # cycles terminate and the same directory is never scanned twice.
+    visited: set[str] = {os.path.realpath(root)}
+    for dirpath, dirnames, filenames in os.walk(root, followlinks=True):
+        kept: list[str] = []
+        for name in sorted(dirnames):
+            if name in SKIP_DIRS:
+                continue
+            real = os.path.realpath(Path(dirpath) / name)
+            if real in visited:
+                continue
+            visited.add(real)
+            kept.append(name)
+        dirnames[:] = kept
+        for name in sorted(filenames):
+            path = Path(dirpath) / name
+            if path.is_file():  # skips FIFOs/sockets/broken symlinks
+                findings += _scan_file(path)
     return findings
