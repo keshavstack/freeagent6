@@ -291,7 +291,7 @@ class ConfigAndGitValidationTests(unittest.TestCase):
                 {"provider_overrides": {"gemini": {"key_env": ""}}},
                 {"provider_overrides": {"gemini": {"key_env": "BAD-NAME"}}},
                 {"provider_overrides": {"ollama": {
-                    "base_url": "http://user:pass@localhost:11434"}}}):  # freeagent6:allow-secret (fake fixture)
+                    "base_url": "http://user:pass@localhost:11434"}}}):  # freeagent6:allow-secret
             with self.assertRaises(ValueError, msg=str(data)):
                 validate_config_data(data)
 

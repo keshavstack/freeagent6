@@ -174,7 +174,7 @@ class ConfigPortabilityTests(ChdirTestCase):
             check_portable_config({"providers": ["ollama"],
                                    "provider_overrides": {"ollama": {
                                        "base_url":
-                                       "https://user:pass@example.com"}}})  # freeagent6:allow-secret (fake fixture)
+                                       "https://user:pass@example.com"}}}) # freeagent6:allow-secret
 
     def test_import_overwrite_and_same_file_guards(self) -> None:
         source = self.root / "source.json"
